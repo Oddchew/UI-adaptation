@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(realpath "$SCRIPT_DIR/..")"
+WORKSPACE_ROOT="$(dirname "$REPO_ROOT")"
+UPSTREAM_ROOT="$REPO_ROOT/upstream"
+
+mkdir -p "$UPSTREAM_ROOT"
+
+copy_tree_contents() {
+    local source="$1"
+    local destination="$2"
+
+    [[ -d "$source" ]] || {
+        echo "Required source directory is missing: $source" >&2
+        exit 1
+    }
+
+    mkdir -p "$destination"
+    cp -a "$source/." "$destination/"
+}
+
+repositories=(
+    "ostis-example-app|https://github.com/ostis-apps/ostis-example-app.git|48218b5b5dba2288b030368f77bd82c3c05d08b5"
+    "ostis-ui-editor|https://github.com/vodo4kin/ostis-ui-editor.git|6fbb2e642d18872cc5b3c2dea706d43d813408a6"
+)
+
+for entry in "${repositories[@]}"; do
+    IFS='|' read -r name url commit <<< "$entry"
+    path="$UPSTREAM_ROOT/$name"
+
+    if [[ ! -e "$path/.git" ]]; then
+        if [[ -e "$path" ]]; then
+            echo "Refusing to use a non-git directory: $path" >&2
+            exit 1
+        fi
+
+        git clone --filter=blob:none --no-checkout "$url" "$path"
+        git -C "$path" fetch --depth=1 origin "$commit"
+        git -C "$path" checkout --detach "$commit"
+    fi
+
+    head="$(git -C "$path" rev-parse HEAD)"
+    if [[ "$head" != "$commit" ]]; then
+        echo "$name is at $head, expected $commit; refusing to overwrite it." >&2
+        exit 1
+    fi
+done
+
+APP_PATH="$UPSTREAM_ROOT/ostis-example-app"
+git -C "$APP_PATH" submodule update --init --recursive
+
+WORKSPACE_ENV="$WORKSPACE_ROOT/.env"
+if [[ ! -f "$WORKSPACE_ENV" ]]; then
+    cp "$REPO_ROOT/.env.example" "$WORKSPACE_ENV"
+    echo "Created $WORKSPACE_ENV from .env.example"
+fi
+
+KNOWLEDGE_BASE="$APP_PATH/knowledge-base"
+DEMO_SOURCES="$KNOWLEDGE_BASE/demo_sources"
+
+if [[ -e "$DEMO_SOURCES" ]]; then
+    resolved_kb="$(realpath "$KNOWLEDGE_BASE")"
+    resolved_demo="$(realpath "$DEMO_SOURCES")"
+
+    case "$resolved_demo" in
+        "$resolved_kb"/*) ;;
+        *)
+            echo "Refusing to clear demo sources outside knowledge-base: $resolved_demo" >&2
+            exit 1
+            ;;
+    esac
+
+    rm -rf -- "$resolved_demo"
+fi
+
+mkdir -p "$DEMO_SOURCES"
+
+IMS_SOURCE="$KNOWLEDGE_BASE/ims.ostis.kb"
+IMS_TARGET="$DEMO_SOURCES/ims.ostis.kb"
+
+mkdir -p "$IMS_TARGET"
+cp -f "$IMS_SOURCE/specification.scs" "$IMS_TARGET/"
+copy_tree_contents "$IMS_SOURCE/ui" "$IMS_TARGET/ui"
+
+for relative in \
+    non_subject_domain_concepts \
+    subject_domain_of_fixed_search_strategy_templates \
+    subject_domain_of_scp_language \
+    ui_menu
+do
+    copy_tree_contents "$KNOWLEDGE_BASE/$relative" "$DEMO_SOURCES/$relative"
+done
+
+copy_tree_contents "$REPO_ROOT/sc" "$DEMO_SOURCES/ui_adaptation"
+
+copy_tree_contents \
+    "$REPO_ROOT/integration/kb/examples/subject_domain_of_python_tutor" \
+    "$DEMO_SOURCES/examples/subject_domain_of_python_tutor"
+
+EDITOR_PATH="$UPSTREAM_ROOT/ostis-ui-editor"
+bash "$REPO_ROOT/scripts/apply_editor_overlay.sh" "$EDITOR_PATH"
+
+cp -f "$REPO_ROOT/docker/Dockerfile.editor" \
+    "$EDITOR_PATH/Dockerfile.ui-adaptation"
+
+echo "Container sources are ready."
+echo "Next: docker compose build"
+echo "Then: docker compose run --rm knowledge-base build"
+echo "Then: docker compose up -d"
