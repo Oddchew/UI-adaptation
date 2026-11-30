@@ -14,7 +14,14 @@ from .types import (
     EventType,
     PackageTrigger,
 )
-from .storage import InMemoryStorage, ScMemoryStorage, HybridStorage, IStorage
+from .storage import (
+    InMemoryStorage,
+    ScMemoryStorage,
+    HybridStorage,
+    IStorage,
+    ScEventWriter,
+    ActionLogLayer,
+)
 from .frontend.event_collector import EventCollector
 from .mocks.module_b import MockModuleB
 from .mocks.module_c import MockModuleC
@@ -37,9 +44,11 @@ __all__ = [
     "ScMemoryStorage",
     "HybridStorage",
     "IStorage",
+    "ScEventWriter",
+    "ActionLogLayer",
     "EventCollector",
     "MockModuleB",
     "MockModuleC",
 ]
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
