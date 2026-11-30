@@ -95,6 +95,11 @@ done
 
 copy_tree_contents "$REPO_ROOT/sc" "$DEMO_SOURCES/ui_adaptation"
 
+EDITOR_MODEL_DIR="$DEMO_SOURCES/ui_editor_model"
+mkdir -p "$EDITOR_MODEL_DIR"
+cp -f "$UPSTREAM_ROOT/ostis-ui-editor/docs/abstract_ui_model.scs" \
+    "$EDITOR_MODEL_DIR/abstract_ui_model.scs"
+
 copy_tree_contents \
     "$REPO_ROOT/integration/kb/examples/subject_domain_of_python_tutor" \
     "$DEMO_SOURCES/examples/subject_domain_of_python_tutor"
