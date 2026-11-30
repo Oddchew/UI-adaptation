@@ -1,0 +1,258 @@
+// =============================================================================
+// Module B — SC-формализация правил адаптации и триггер-агента
+// Согласовано с module_b/rule_schema.py и ScEventTriggerAgent
+// Версия 0.1 | 01.12.2026
+// =============================================================================
+
+// -----------------------------------------------------------------------------
+// 1. ПРАВИЛО АДАПТАЦИИ
+// -----------------------------------------------------------------------------
+
+concept_adaptation_rule
+=> nrel_main_idtf:
+	[правило адаптации] (* <- lang_ru;; *);
+	[adaptation rule] (* <- lang_en;; *);
+<- sc_node_class;;
+
+nrel_rule_id
+=> nrel_main_idtf: [идентификатор правила] (* <- lang_ru;; *);;
+
+nrel_rule_description
+=> nrel_main_idtf: [описание правила] (* <- lang_ru;; *);;
+
+nrel_rule_priority
+=> nrel_main_idtf:
+	[приоритет правила] (* <- lang_ru;; *);
+	[rule priority] (* <- lang_en;; *);;
+
+nrel_rule_enabled
+=> nrel_main_idtf: [правило включено] (* <- lang_ru;; *);;
+
+nrel_rule_respect_hint_hidden
+=> nrel_main_idtf: [учитывать скрытие подсказок] (* <- lang_ru;; *);;
+
+nrel_rule_interface
+=> nrel_main_idtf:
+	[интерфейс правила] (* <- lang_ru;; *);
+	[rule interface scope] (* <- lang_en;; *);;
+
+nrel_rule_constraint
+=> nrel_main_idtf: [ограничение правила] (* <- lang_ru;; *);;
+
+// --- Триггер правила (условие срабатывания) ---
+
+concept_rule_trigger
+=> nrel_main_idtf:
+	[триггер правила адаптации] (* <- lang_ru;; *);
+	[adaptation rule trigger] (* <- lang_en;; *);
+<- sc_node_class;;
+
+nrel_rule_has_trigger
+=> nrel_main_idtf: [имеет триггер] (* <- lang_ru;; *);;
+
+nrel_trigger_kind
+=> nrel_main_idtf:
+	[вид триггера] (* <- lang_ru;; *);
+	[trigger kind] (* <- lang_en;; *);;
+
+// Значения nrel_trigger_kind (согласованы с TriggerKind в rule_schema.py)
+concept_trigger_kind_error_count
+=> nrel_main_idtf: [error_count] (* <- lang_en;; *); [счётчик ошибок] (* <- lang_ru;; *);;
+
+concept_trigger_kind_error_rate
+=> nrel_main_idtf: [error_rate] (* <- lang_en;; *); [доля ошибок] (* <- lang_ru;; *);;
+
+concept_trigger_kind_help_count
+=> nrel_main_idtf: [help_count] (* <- lang_en;; *); [счётчик запросов помощи] (* <- lang_ru;; *);;
+
+concept_trigger_kind_success_count
+=> nrel_main_idtf: [success_count] (* <- lang_en;; *); [счётчик успешных действий] (* <- lang_ru;; *);;
+
+concept_trigger_kind_event_count
+=> nrel_main_idtf: [event_count] (* <- lang_en;; *); [счётчик событий] (* <- lang_ru;; *);;
+
+concept_trigger_kind_always
+=> nrel_main_idtf: [always] (* <- lang_en;; *); [всегда] (* <- lang_ru;; *);;
+
+nrel_trigger_threshold
+=> nrel_main_idtf: [порог триггера] (* <- lang_ru;; *);;
+
+nrel_trigger_op
+=> nrel_main_idtf: [оператор сравнения триггера] (* <- lang_ru;; *);;
+
+concept_compare_op_gte
+=> nrel_main_idtf: [gte] (* <- lang_en;; *); [больше или равно] (* <- lang_ru;; *);;
+
+concept_compare_op_lte
+=> nrel_main_idtf: [lte] (* <- lang_en;; *); [меньше или равно] (* <- lang_ru;; *);;
+
+concept_compare_op_eq
+=> nrel_main_idtf: [eq] (* <- lang_en;; *); [равно] (* <- lang_ru;; *);;
+
+nrel_trigger_element_id
+=> nrel_main_idtf: [элемент триггера] (* <- lang_ru;; *);;
+
+nrel_trigger_action_id
+=> nrel_main_idtf: [действие триггера] (* <- lang_ru;; *);;
+
+nrel_trigger_require_no_success
+=> nrel_main_idtf: [требовать отсутствие успеха] (* <- lang_ru;; *);;
+
+// --- Действие правила ---
+
+concept_rule_action
+=> nrel_main_idtf:
+	[действие правила адаптации] (* <- lang_ru;; *);
+	[adaptation rule action] (* <- lang_en;; *);
+<- sc_node_class;;
+
+nrel_rule_has_action
+=> nrel_main_idtf: [имеет действие] (* <- lang_ru;; *);;
+
+nrel_action_target_element
+=> nrel_main_idtf: [целевой элемент действия] (* <- lang_ru;; *);;
+
+nrel_action_property
+=> nrel_main_idtf: [свойство действия] (* <- lang_ru;; *);;
+
+nrel_action_old_value
+=> nrel_main_idtf: [старое значение действия] (* <- lang_ru;; *);;
+
+nrel_action_new_value
+=> nrel_main_idtf: [новое значение действия] (* <- lang_ru;; *);;
+
+// -----------------------------------------------------------------------------
+// 2. ОЧЕРЕДЬ ТРИГГЕРОВ И АГЕНТ
+// -----------------------------------------------------------------------------
+
+concept_event_trigger_queue
+=> nrel_main_idtf:
+	[очередь триггеров событий UI] (* <- lang_ru;; *);
+	[UI event trigger queue] (* <- lang_en;; *);
+<- sc_node_class;;
+
+nrel_queue_pending_event
+=> nrel_main_idtf:
+	[ожидающее событие очереди] (* <- lang_ru;; *);
+	[pending queue event] (* <- lang_en;; *);;
+
+// Роль агента: Python ScEventTriggerAgent опрашивает очередь в sc-памяти,
+// передаёт события в Module A (A→B→C) и выставляет nrel_event_processing_status.
+concept_sc_trigger_agent
+=> nrel_main_idtf:
+	[агент триггеров событий UI] (* <- lang_ru;; *);
+	[UI event trigger agent] (* <- lang_en;; *);
+<- sc_node_class;;
+
+concept_event_processing_status_pending
+=> nrel_main_idtf: [pending] (* <- lang_en;; *); [ожидает] (* <- lang_ru;; *);;
+
+concept_event_processing_status_processed
+=> nrel_main_idtf: [processed] (* <- lang_en;; *); [обработано] (* <- lang_ru;; *);;
+
+concept_event_processing_status_failed
+=> nrel_main_idtf: [failed] (* <- lang_en;; *); [ошибка] (* <- lang_ru;; *);;
+
+concept_event_processing_status_recorded
+=> nrel_main_idtf: [recorded] (* <- lang_en;; *); [записано] (* <- lang_ru;; *);;
+
+// -----------------------------------------------------------------------------
+// 3. НАБОР ПРАВИЛ (экземпляры = DEFAULT_RULES / rules_default.json)
+// -----------------------------------------------------------------------------
+
+// R1: показать подсказки после ≥2 ошибок
+rule_R_hint_after_2_errors
+<- concept_adaptation_rule;;
+rule_R_hint_after_2_errors => nrel_rule_id: [R_hint_after_2_errors];;
+rule_R_hint_after_2_errors => nrel_rule_description: [Показать панель подсказок после повторных ошибок];;
+rule_R_hint_after_2_errors => nrel_rule_priority: [1];;
+rule_R_hint_after_2_errors => nrel_rule_enabled: [true];;
+rule_R_hint_after_2_errors => nrel_rule_respect_hint_hidden: [true];;
+rule_R_hint_after_2_errors => nrel_rule_constraint: [не изменять code_editor.content];;
+rule_R_hint_after_2_errors => nrel_rule_constraint: [не изменять этап задания];;
+
+rule_R_hint_after_2_errors_trigger
+<- concept_rule_trigger;;
+rule_R_hint_after_2_errors => nrel_rule_has_trigger: rule_R_hint_after_2_errors_trigger;;
+rule_R_hint_after_2_errors_trigger => nrel_trigger_kind: concept_trigger_kind_error_count;;
+rule_R_hint_after_2_errors_trigger => nrel_trigger_threshold: [2];;
+rule_R_hint_after_2_errors_trigger => nrel_trigger_op: concept_compare_op_gte;;
+
+rule_R_hint_after_2_errors_action
+<- concept_rule_action;;
+rule_R_hint_after_2_errors => nrel_rule_has_action: rule_R_hint_after_2_errors_action;;
+rule_R_hint_after_2_errors_action => nrel_action_target_element: [hints_panel];;
+rule_R_hint_after_2_errors_action => nrel_action_property: [visible];;
+rule_R_hint_after_2_errors_action => nrel_action_old_value: [false];;
+rule_R_hint_after_2_errors_action => nrel_action_new_value: [true];;
+
+// R2: error_rate (по умолчанию выключено)
+rule_R_hint_on_error_rate
+<- concept_adaptation_rule;;
+rule_R_hint_on_error_rate => nrel_rule_id: [R_hint_on_error_rate];;
+rule_R_hint_on_error_rate => nrel_rule_description: [Показать подсказки при высоком error_rate];;
+rule_R_hint_on_error_rate => nrel_rule_priority: [1];;
+rule_R_hint_on_error_rate => nrel_rule_enabled: [false];;
+rule_R_hint_on_error_rate => nrel_rule_respect_hint_hidden: [true];;
+
+rule_R_hint_on_error_rate_trigger
+<- concept_rule_trigger;;
+rule_R_hint_on_error_rate => nrel_rule_has_trigger: rule_R_hint_on_error_rate_trigger;;
+rule_R_hint_on_error_rate_trigger => nrel_trigger_kind: concept_trigger_kind_error_rate;;
+rule_R_hint_on_error_rate_trigger => nrel_trigger_threshold: [0.25];;
+rule_R_hint_on_error_rate_trigger => nrel_trigger_op: concept_compare_op_gte;;
+
+rule_R_hint_on_error_rate_action
+<- concept_rule_action;;
+rule_R_hint_on_error_rate => nrel_rule_has_action: rule_R_hint_on_error_rate_action;;
+rule_R_hint_on_error_rate_action => nrel_action_target_element: [hints_panel];;
+rule_R_hint_on_error_rate_action => nrel_action_property: [visible];;
+rule_R_hint_on_error_rate_action => nrel_action_old_value: [false];;
+rule_R_hint_on_error_rate_action => nrel_action_new_value: [true];;
+
+// R3: увеличить шрифт после help (по умолчанию выключено)
+rule_R_enlarge_font_on_help
+<- concept_adaptation_rule;;
+rule_R_enlarge_font_on_help => nrel_rule_id: [R_enlarge_font_on_help];;
+rule_R_enlarge_font_on_help => nrel_rule_description: [Увеличить шрифт после нескольких запросов помощи];;
+rule_R_enlarge_font_on_help => nrel_rule_priority: [2];;
+rule_R_enlarge_font_on_help => nrel_rule_enabled: [false];;
+
+rule_R_enlarge_font_on_help_trigger
+<- concept_rule_trigger;;
+rule_R_enlarge_font_on_help => nrel_rule_has_trigger: rule_R_enlarge_font_on_help_trigger;;
+rule_R_enlarge_font_on_help_trigger => nrel_trigger_kind: concept_trigger_kind_help_count;;
+rule_R_enlarge_font_on_help_trigger => nrel_trigger_threshold: [3];;
+rule_R_enlarge_font_on_help_trigger => nrel_trigger_op: concept_compare_op_gte;;
+
+rule_R_enlarge_font_on_help_action
+<- concept_rule_action;;
+rule_R_enlarge_font_on_help => nrel_rule_has_action: rule_R_enlarge_font_on_help_action;;
+rule_R_enlarge_font_on_help_action => nrel_action_target_element: [main_content];;
+rule_R_enlarge_font_on_help_action => nrel_action_property: [font_size];;
+rule_R_enlarge_font_on_help_action => nrel_action_old_value: [14];;
+rule_R_enlarge_font_on_help_action => nrel_action_new_value: [16];;
+
+// R4: свернуть history при help без успеха
+rule_R_collapse_history_on_help_without_check
+<- concept_adaptation_rule;;
+rule_R_collapse_history_on_help_without_check => nrel_rule_id: [R_collapse_history_on_help_without_check];;
+rule_R_collapse_history_on_help_without_check => nrel_rule_description: [Свернуть history, если много help и нет успешной проверки];;
+rule_R_collapse_history_on_help_without_check => nrel_rule_priority: [3];;
+rule_R_collapse_history_on_help_without_check => nrel_rule_enabled: [true];;
+
+rule_R_collapse_history_on_help_without_check_trigger
+<- concept_rule_trigger;;
+rule_R_collapse_history_on_help_without_check => nrel_rule_has_trigger: rule_R_collapse_history_on_help_without_check_trigger;;
+rule_R_collapse_history_on_help_without_check_trigger => nrel_trigger_kind: concept_trigger_kind_help_count;;
+rule_R_collapse_history_on_help_without_check_trigger => nrel_trigger_threshold: [3];;
+rule_R_collapse_history_on_help_without_check_trigger => nrel_trigger_op: concept_compare_op_gte;;
+rule_R_collapse_history_on_help_without_check_trigger => nrel_trigger_require_no_success: [true];;
+
+rule_R_collapse_history_on_help_without_check_action
+<- concept_rule_action;;
+rule_R_collapse_history_on_help_without_check => nrel_rule_has_action: rule_R_collapse_history_on_help_without_check_action;;
+rule_R_collapse_history_on_help_without_check_action => nrel_action_target_element: [history_content];;
+rule_R_collapse_history_on_help_without_check_action => nrel_action_property: [visible];;
+rule_R_collapse_history_on_help_without_check_action => nrel_action_old_value: [true];;
+rule_R_collapse_history_on_help_without_check_action => nrel_action_new_value: [false];;

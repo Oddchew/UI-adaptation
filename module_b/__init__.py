@@ -19,6 +19,11 @@ from .rule_schema import (
     rules_from_jsonable,
     rules_to_jsonable,
 )
+from .sc_rules_loader import (
+    load_rules_from_sc,
+    seed_default_rules_to_sc,
+    rule_dict_from_sc_payload,
+)
 
 __all__ = [
     "ModuleB",
@@ -36,6 +41,9 @@ __all__ = [
     "CompareOp",
     "rules_from_jsonable",
     "rules_to_jsonable",
+    "load_rules_from_sc",
+    "seed_default_rules_to_sc",
+    "rule_dict_from_sc_payload",
 ]
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
