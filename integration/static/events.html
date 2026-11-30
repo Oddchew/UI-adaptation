@@ -33,7 +33,7 @@
   </header>
   <form id="filters">
     <label>Пользователь <input id="user" value="student_demo_replay" required></label>
-    <label>Интерфейс <input id="interface" value="python_education_interface"></label>
+    <label>Интерфейс <input id="interface" value="ostis_ui_editor"></label>
     <button type="submit">Обновить</button>
   </form>
   <p id="status" class="meta" aria-live="polite">Загружаю SC-события…</p>
@@ -71,8 +71,9 @@
         cell(tr, event.timestamp);
         cell(tr, event.event_type);
         cell(tr, event.action_id);
-        cell(tr, event.element_id);
-        cell(tr, event.message || event.error_code || event.help_type);
+        cell(tr, event.element_label || event.element_id);
+        cell(tr, [event.region, event.element_type, event.message || event.error_code || event.help_type]
+          .filter(Boolean).join(' · '));
         rows.append(tr);
       }
       if (!events.length) {

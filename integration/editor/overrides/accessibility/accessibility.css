@@ -66,6 +66,12 @@
   cursor: pointer;
 }
 
+.editor-accessibility-bar button[aria-pressed="true"] {
+  color: #fff;
+  background: #2457a7;
+  border-color: #2457a7;
+}
+
 .editor-accessibility-bar button:disabled,
 .editor-accessibility-bar select:disabled,
 .editor-accessibility-bar input:disabled {
@@ -110,6 +116,12 @@
   color: var(--dark-text);
   background: var(--dark-control);
   border-color: var(--dark-border);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor-accessibility-bar button[aria-pressed="true"] {
+  color: #fff;
+  background: #2869bd;
+  border-color: #4984cf;
 }
 
 .editor-accessibility-root[data-editor-theme="dark"] .editor-accessibility-bar button:hover:not(:disabled) {

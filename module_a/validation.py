@@ -66,6 +66,18 @@ def validate_interaction_event(
 
     if event.message and len(event.message) > config.MAX_MESSAGE_LENGTH:
         event.message = event.message[: config.MAX_MESSAGE_LENGTH]
+    for field_name, max_length in (
+        ("element_id", 256),
+        ("element_label", 200),
+        ("element_type", 100),
+        ("region", 100),
+        ("action_id", 100),
+    ):
+        value = getattr(event, field_name)
+        if value is not None:
+            if not isinstance(value, str):
+                raise ValidationError(f"{field_name} must be a string", field_name)
+            setattr(event, field_name, value[:max_length])
 
     event.id = str(event.id).strip()
     event.user_id = str(event.user_id).strip()

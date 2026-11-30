@@ -130,6 +130,27 @@ export function EditorShell() {
   } = session
   const bodyLocked = scBusy || toolbarDialogOpen
 
+  useEffect(() => {
+    const byId = new Map(session.model.components.map((component) => [component.id, component]))
+    document.querySelectorAll<HTMLElement>('.canvas-item-wrap[data-id], [data-contains-id]').forEach((element) => {
+      const id = element.dataset.containsId || element.dataset.id
+      const component = id ? byId.get(id) : undefined
+      if (!component) return
+      element.dataset.voiceLabel = component.props.name
+        || component.props.text_value
+        || labelOfType(component.typeId)
+      element.dataset.voiceType = labelOfType(component.typeId)
+    })
+    document.querySelectorAll<HTMLOptionElement>('select.prop-target-select option[value]').forEach((option) => {
+      const component = byId.get(option.value)
+      if (!component) return
+      option.dataset.voiceLabel = component.props.name
+        || component.props.text_value
+        || labelOfType(component.typeId)
+      option.dataset.voiceType = labelOfType(component.typeId)
+    })
+  }, [session.model.components])
+
   const applyVoiceTarget = useCallback((target: VoiceTarget, announce = true) => {
     if (target.scope === 'chrome') {
       const selectors: Record<string, string> = {

@@ -71,6 +71,7 @@ class ScMemoryStorage(IStorage):
         self._history_addrs: dict[str, list[Any]] = {}
         # marker -> addr link с JSON (search_links ищет точное content, не подстроку)
         self._payload_by_marker: dict[str, Any] = {}
+        self._keynodes: dict[str, Any] = {}
 
     # ------------------------------------------------------------------ connect
     async def connect(self) -> None:
@@ -128,6 +129,9 @@ class ScMemoryStorage(IStorage):
 
     def _marker_history_index(self, user_id: str) -> str:
         return f"{self.idtf_prefix}history_idx:{user_id}"
+
+    def _marker_trigger_queue(self) -> str:
+        return f"{self.idtf_prefix}sc_trigger_queue"
 
     # ------------------------------------------------------------------ low-level API
     def _create_string_link(self, content: str) -> Any:
@@ -280,6 +284,183 @@ class ScMemoryStorage(IStorage):
         self._payload_by_marker[marker] = payloads[0]
         return obj
 
+    def _keynode(self, identifier: str) -> Any:
+        cached = self._keynodes.get(identifier)
+        if cached is not None:
+            return cached
+        from sc_client.client import resolve_keynodes
+        from sc_client.models import ScIdtfResolveParams
+
+        addresses = resolve_keynodes(ScIdtfResolveParams(idtf=identifier, type=None))
+        if not addresses or not addresses[0] or not addresses[0].is_valid():
+            raise RuntimeError(f"missing SC keynode: {identifier}")
+        self._keynodes[identifier] = addresses[0]
+        return addresses[0]
+
+    def _event_node(self, marker_addr: Any) -> Any | None:
+        from sc_client.client import search_by_template
+        from sc_client.constants import sc_type
+        from sc_client.models import ScTemplate
+
+        template = ScTemplate()
+        template.quintuple(
+            sc_type.VAR_NODE >> "_event",
+            sc_type.VAR_COMMON_ARC,
+            marker_addr,
+            sc_type.VAR_PERM_POS_ARC,
+            self._keynode("nrel_event_marker"),
+        )
+        rows = search_by_template(template)
+        if len(rows) > 1:
+            raise RuntimeError("ambiguous semantic event marker")
+        return rows[0].get("_event") if rows else None
+
+    def _create_semantic_relation(self, owner: Any, relation: str, value: str) -> None:
+        from sc_client.client import generate_elements
+        from sc_client.constants import sc_type
+        from sc_client.models import ScConstruction, ScLinkContent, ScLinkContentType
+
+        construction = ScConstruction()
+        construction.generate_link(
+            sc_type.CONST_NODE_LINK,
+            ScLinkContent(value, ScLinkContentType.STRING),
+            "_value",
+        )
+        construction.generate_connector(sc_type.CONST_COMMON_ARC, owner, "_value", "_attribute")
+        construction.generate_connector(
+            sc_type.CONST_PERM_POS_ARC,
+            self._keynode(relation),
+            "_attribute",
+        )
+        generated = generate_elements(construction)
+        if len(generated) != 3 or not all(generated):
+            raise RuntimeError(f"failed to write SC event relation: {relation}")
+
+    def _write_event_graph(self, event: InteractionEvent, marker: str) -> Any:
+        from sc_client.client import generate_elements
+        from sc_client.constants import sc_type
+        from sc_client.models import ScConstruction
+
+        marker_links = self._search_links(marker)
+        if len(marker_links) != 1:
+            raise RuntimeError("event SC marker is missing or ambiguous")
+        marker_addr = marker_links[0]
+        event_node = self._event_node(marker_addr)
+        if event_node is not None:
+            return event_node
+
+        construction = ScConstruction()
+        construction.generate_node(sc_type.CONST_NODE)
+        generated = generate_elements(construction)
+        if len(generated) != 1 or not generated[0]:
+            raise RuntimeError("failed to create SC interaction event node")
+        event_node = generated[0]
+
+        construction = ScConstruction()
+        event_class = {
+            EventType.ERROR: "concept_error_event",
+            EventType.HELP_REQUEST: "concept_help_request_event",
+            EventType.BLOCK_OPEN: "concept_block_open_event",
+            EventType.BLOCK_CLOSE: "concept_block_close_event",
+            EventType.SUCCESSFUL_ACTION: "concept_successful_action_event",
+            EventType.FOCUS: "concept_focus_event",
+            EventType.BLUR: "concept_blur_event",
+            EventType.MANUAL_OVERRIDE: "concept_manual_override_event",
+            EventType.UI_INTERACTION: "concept_ui_interaction_event",
+            EventType.TIME_SPENT: "concept_time_spent_event",
+        }.get(event.event_type, "concept_interaction_event")
+        construction.generate_connector(
+            sc_type.CONST_PERM_POS_ARC,
+            self._keynode(event_class),
+            event_node,
+        )
+        if not generate_elements(construction):
+            raise RuntimeError(f"failed to type SC interaction event node as {event_class}")
+        self._create_semantic_relation(event_node, "nrel_event_marker", marker)
+
+        values: dict[str, Any] = {
+            "nrel_event_id": event.id,
+            "nrel_event_user": event.user_id,
+            "nrel_event_interface": event.interface_id,
+            "nrel_event_type": event.event_type.value,
+            "nrel_event_timestamp": event.timestamp,
+            "nrel_event_session": event.session_id,
+            "nrel_event_element": event.element_id,
+            "nrel_event_label": event.element_label,
+            "nrel_event_element_type": event.element_type,
+            "nrel_event_region": event.region,
+            "nrel_error_code": event.error_code,
+            "nrel_error_severity": event.severity,
+            "nrel_event_message": event.message,
+            "nrel_help_type": event.help_type,
+            "nrel_duration_ms": event.duration_ms,
+            "nrel_action_id": event.action_id,
+            "nrel_changed_property": event.property,
+            "nrel_old_value": event.old_value,
+            "nrel_new_value": event.new_value,
+        }
+        for relation, value in values.items():
+            if value is None:
+                continue
+            if isinstance(value, (dict, list, tuple)):
+                text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+            else:
+                text = str(value)
+            self._create_semantic_relation(event_node, relation, text)
+        self._create_semantic_relation(event_node, "nrel_event_processing_status", "recorded")
+        return event_node
+
+    def _set_event_processing_status(self, user_id: str, event_id: str, status: str) -> None:
+        from sc_client.client import search_by_template, set_link_contents
+        from sc_client.constants import sc_type
+        from sc_client.models import ScConstruction, ScLinkContent, ScLinkContentType, ScTemplate
+
+        marker = self._marker_event(user_id, event_id)
+        marker_links = self._search_links(marker)
+        if len(marker_links) != 1:
+            raise RuntimeError("event SC marker is missing or ambiguous")
+        event_node = self._event_node(marker_links[0])
+        if event_node is None:
+            raise RuntimeError("semantic SC event does not exist")
+
+        template = ScTemplate()
+        template.quintuple(
+            event_node,
+            sc_type.VAR_COMMON_ARC,
+            sc_type.VAR_NODE_LINK >> "_status",
+            sc_type.VAR_PERM_POS_ARC,
+            self._keynode("nrel_event_processing_status"),
+        )
+        rows = search_by_template(template)
+        if len(rows) > 1:
+            raise RuntimeError("ambiguous SC event processing status")
+        if rows:
+            if not set_link_contents(ScLinkContent(status, ScLinkContentType.STRING, rows[0].get("_status"))):
+                raise RuntimeError("failed to update SC event processing status")
+            return
+        self._create_semantic_relation(event_node, "nrel_event_processing_status", status)
+
+    def _persist_event(self, event: InteractionEvent) -> None:
+        marker = self._marker_event(event.user_id, event.id)
+        self._write_json_payload(marker, _to_jsonable(event))
+        index_marker = self._marker_events_index(event.user_id)
+        index = self._read_json_by_marker(index_marker) or {"ids": []}
+        ids = list(index.get("ids") or [])
+        if event.id not in ids:
+            ids.append(event.id)
+        if len(ids) > 500:
+            ids = ids[-500:]
+        self._write_json_payload(index_marker, {"ids": ids, "user_id": event.user_id})
+        self._write_event_graph(event, marker)
+
+    def _queue_items(self) -> list[dict[str, str]]:
+        data = self._read_json_by_marker(self._marker_trigger_queue()) or {"events": []}
+        return [
+            {"user_id": str(item["user_id"]), "event_id": str(item["event_id"])}
+            for item in data.get("events", [])
+            if isinstance(item, dict) and item.get("user_id") and item.get("event_id")
+        ]
+
     def _soft(self, op: str, err: Exception) -> None:
         logger.warning("ScMemoryStorage.%s: %s", op, err)
         if not self.soft_fail:
@@ -310,21 +491,78 @@ class ScMemoryStorage(IStorage):
     async def append_event(self, event: InteractionEvent) -> None:
         self._ensure()
         try:
-            marker = self._marker_event(event.user_id, event.id)
-            self._write_json_payload(marker, _to_jsonable(event))
-
-            idx_marker = self._marker_events_index(event.user_id)
-            idx = self._read_json_by_marker(idx_marker) or {"ids": []}
-            ids = list(idx.get("ids") or [])
-            if event.id not in ids:
-                ids.append(event.id)
-            if len(ids) > 500:
-                ids = ids[-500:]
-            self._write_json_payload(
-                idx_marker, {"ids": ids, "user_id": event.user_id}
-            )
+            self._persist_event(event)
         except Exception as e:
             self._soft("append_event", e)
+
+    async def enqueue_trigger_event(self, event: InteractionEvent) -> None:
+        """Persist an event and add it to the SC-backed trigger-agent queue."""
+        self._ensure()
+        self._persist_event(event)
+        self._set_event_processing_status(event.user_id, event.id, "pending")
+        items = self._queue_items()
+        if not any(item["user_id"] == event.user_id and item["event_id"] == event.id for item in items):
+            items.append({"user_id": event.user_id, "event_id": event.id})
+        self._write_json_payload(self._marker_trigger_queue(), {"events": items})
+
+    async def get_pending_trigger_events(self, limit: int = 50) -> list[InteractionEvent]:
+        self._ensure()
+        events: list[InteractionEvent] = []
+        for item in self._queue_items()[:max(1, limit)]:
+            marker = self._marker_event(item["user_id"], item["event_id"])
+            data = self._read_json_by_marker(marker)
+            if not data:
+                continue
+            try:
+                events.append(self._dict_to_event(data))
+            except Exception:
+                logger.exception("Could not decode pending SC trigger event %s", item["event_id"])
+        return events
+
+    async def complete_trigger_event(self, event: InteractionEvent) -> None:
+        self._ensure()
+        self._set_event_processing_status(event.user_id, event.id, "processed")
+        self._remove_trigger_item(event)
+
+    async def fail_trigger_event(self, event: InteractionEvent, error: str) -> None:
+        self._ensure()
+        self._set_event_processing_status(event.user_id, event.id, "failed")
+        marker = self._marker_event(event.user_id, event.id)
+        marker_links = self._search_links(marker)
+        event_node = self._event_node(marker_links[0]) if len(marker_links) == 1 else None
+        if event_node is None:
+            raise RuntimeError("semantic SC event does not exist")
+        self._write_or_update_event_relation(event_node, "nrel_event_processing_error", error[:500])
+        self._remove_trigger_item(event)
+
+    def _remove_trigger_item(self, event: InteractionEvent) -> None:
+        items = [
+            item for item in self._queue_items()
+            if not (item["user_id"] == event.user_id and item["event_id"] == event.id)
+        ]
+        self._write_json_payload(self._marker_trigger_queue(), {"events": items})
+
+    def _write_or_update_event_relation(self, owner: Any, relation: str, value: str) -> None:
+        from sc_client.client import search_by_template, set_link_contents
+        from sc_client.constants import sc_type
+        from sc_client.models import ScLinkContent, ScLinkContentType, ScTemplate
+
+        template = ScTemplate()
+        template.quintuple(
+            owner,
+            sc_type.VAR_COMMON_ARC,
+            sc_type.VAR_NODE_LINK >> "_value",
+            sc_type.VAR_PERM_POS_ARC,
+            self._keynode(relation),
+        )
+        rows = search_by_template(template)
+        if len(rows) > 1:
+            raise RuntimeError(f"ambiguous SC event relation: {relation}")
+        if rows:
+            if not set_link_contents(ScLinkContent(value, ScLinkContentType.STRING, rows[0].get("_value"))):
+                raise RuntimeError(f"failed to update SC event relation: {relation}")
+            return
+        self._create_semantic_relation(owner, relation, value)
 
     async def get_events(
         self,
@@ -496,6 +734,9 @@ class ScMemoryStorage(IStorage):
             timestamp=str(d["timestamp"]),
             session_id=d.get("session_id"),
             element_id=d.get("element_id"),
+            element_label=d.get("element_label"),
+            element_type=d.get("element_type"),
+            region=d.get("region"),
             error_code=d.get("error_code"),
             severity=d.get("severity"),
             message=d.get("message"),

@@ -47,6 +47,10 @@ concept_manual_override_event
 => nrel_main_idtf: [событие ручного изменения] (* <- lang_ru;; *);
 <- concept_interaction_event;;
 
+concept_ui_interaction_event
+=> nrel_main_idtf: [событие взаимодействия с пользовательским интерфейсом] (* <- lang_ru;; *);
+<- concept_interaction_event;;
+
 concept_time_spent_event
 => nrel_main_idtf: [событие времени пребывания] (* <- lang_ru;; *);
 <- concept_interaction_event;;
@@ -71,6 +75,33 @@ nrel_event_timestamp
 => nrel_main_idtf:
 	[временная метка события] (* <- lang_ru;; *);
 	[event timestamp] (* <- lang_en;; *);;
+
+nrel_event_id
+=> nrel_main_idtf: [идентификатор события] (* <- lang_ru;; *);;
+
+nrel_event_type
+=> nrel_main_idtf: [тип события] (* <- lang_ru;; *);;
+
+nrel_event_label
+=> nrel_main_idtf: [название элемента события] (* <- lang_ru;; *);;
+
+nrel_event_element_type
+=> nrel_main_idtf: [тип элемента события] (* <- lang_ru;; *);;
+
+nrel_event_region
+=> nrel_main_idtf: [область интерфейса события] (* <- lang_ru;; *);;
+
+nrel_event_marker
+=> nrel_main_idtf: [маркер события] (* <- lang_ru;; *);;
+
+nrel_event_processing_status
+=> nrel_main_idtf: [статус обработки события] (* <- lang_ru;; *);;
+
+nrel_event_processing_error
+=> nrel_main_idtf: [ошибка обработки события] (* <- lang_ru;; *);;
+
+nrel_event_message
+=> nrel_main_idtf: [описание события] (* <- lang_ru;; *);;
 
 nrel_event_session
 => nrel_main_idtf:

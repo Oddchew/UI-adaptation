@@ -45,6 +45,7 @@ class EventType(str, Enum):
     FOCUS = "focus"
     BLUR = "blur"
     MANUAL_OVERRIDE = "manual_override"
+    UI_INTERACTION = "ui_interaction"
     TIME_SPENT = "time_spent"
     HINT_HIDE = "hint_hide"
 
@@ -74,6 +75,9 @@ class InteractionEvent:
     timestamp: str  # ISO-8601
     session_id: Optional[str] = None
     element_id: Optional[str] = None
+    element_label: Optional[str] = None
+    element_type: Optional[str] = None
+    region: Optional[str] = None
     error_code: Optional[str] = None
     severity: Optional[str] = None
     message: Optional[str] = None

@@ -78,6 +78,7 @@ from module_b import ModuleB  # noqa: E402 — реальный модуль B, 
 from module_c import ModuleC, SQLiteRepository, default_model, display_state
 from module_c.model import AdaptationPolicy
 from module_c.catalog import ADAPTABLE_PROPERTIES
+from integration.sc_event_agent import ScEventTriggerAgent
 
 STATIC = Path(__file__).resolve().parent / "static"
 PORT = int(os.environ.get("MODULE_A_PORT", "8765"))
@@ -110,6 +111,7 @@ _packages: list[dict[str, Any]] = []
 _ready = False
 _sc_ok = False
 _sc_c_ok = False
+_sc_trigger_agent: Optional[ScEventTriggerAgent] = None
 
 
 class BrowserRuntime:
@@ -177,7 +179,7 @@ def _run(coro):
 
 
 async def _bootstrap() -> None:
-    global _module_a, _module_b, _module_c, _ready, _sc_ok, _sc_c_ok, _runtime, _browser, _repository
+    global _module_a, _module_b, _module_c, _ready, _sc_ok, _sc_c_ok, _runtime, _browser, _repository, _sc_trigger_agent
 
     cfg = ModuleAConfig(
         COLD_START_THRESHOLD=2,
@@ -286,8 +288,23 @@ async def _bootstrap() -> None:
         await _module_b.handle_package(pkg)
 
     _module_a.set_package_handler(on_pkg)
+    if USE_SC and _sc_ok:
+        sc_storage = getattr(getattr(_module_a, "_storage", None), "_sc", None)
+        if sc_storage is not None:
+            _sc_trigger_agent = ScEventTriggerAgent(sc_storage, _module_a)
+            await _sc_trigger_agent.start()
+            print("[sc-agent] polling SC event trigger queue")
     _ready = True
     print("[module-a] ready")
+
+
+async def _submit_event_to_adaptation(event: InteractionEvent) -> None:
+    if _sc_trigger_agent is not None:
+        await _sc_trigger_agent.submit(event)
+        return
+    if _module_a is None:
+        raise RuntimeError("Module A is not ready")
+    await _module_a.handle_event(event)
 
 
 def _start_async_loop() -> None:
@@ -525,6 +542,7 @@ class Handler(BaseHTTPRequestHandler):
                     "ok": _ready,
                     "sc": _sc_ok,
                     "sc_c": _sc_c_ok,
+                    "sc_trigger_agent": _sc_trigger_agent is not None,
                     "use_sc": USE_SC,
                     "use_sc_c": USE_SC_C,
                     "allow_shared_session_model": USE_SC_SHARED_SESSION_MODEL,
@@ -783,10 +801,7 @@ class Handler(BaseHTTPRequestHandler):
                     new_value=value,
                 )
 
-                async def handle_editor_event():
-                    await _module_a.handle_event(event)
-
-                _run(handle_editor_event())
+                _run(_submit_event_to_adaptation(event))
                 state = _editor_accessibility_state(user_id)
                 expected = None if property_name == "voice_target" and value == "" else value
                 if state.get(property_name) != expected:
@@ -799,6 +814,53 @@ class Handler(BaseHTTPRequestHandler):
                 })
             except Exception as exc:
                 _json_response(self, 502, {"ok": False, "error": str(exc)})
+            return
+
+        if path == "/api/editor/interaction":
+            if not _ready or _module_a is None:
+                _json_response(self, 503, {"ok": False, "error": "not ready"})
+                return
+            if not _sc_ok or _sc_trigger_agent is None:
+                _json_response(self, 503, {"ok": False, "error": "SC trigger agent is not connected"})
+                return
+            try:
+                data = _read_limited_json(self, 8192)
+            except (ValueError, json.JSONDecodeError, UnicodeDecodeError, OverflowError) as exc:
+                _json_response(self, 400, {"ok": False, "error": str(exc)})
+                return
+
+            label = data.get("element_label")
+            action_id = data.get("action_id")
+            if not isinstance(label, str) or not label.strip() or len(label) > 200:
+                _json_response(self, 400, {"ok": False, "error": "element_label must be 1-200 characters"})
+                return
+            if action_id not in ("click_control", "select_component", "select_library_type", "select_option", "toggle_library_group"):
+                _json_response(self, 400, {"ok": False, "error": "unsupported action_id"})
+                return
+            event = InteractionEvent(
+                id="e_" + uuid.uuid4().hex[:12],
+                user_id=str(data.get("user_id") or "student_demo_replay"),
+                interface_id="ostis_ui_editor",
+                timestamp=data.get("timestamp") or _now(),
+                event_type=EventType.UI_INTERACTION,
+                session_id=str(data.get("session_id") or "") or None,
+                element_id=data.get("element_id") if isinstance(data.get("element_id"), str) else None,
+                element_label=label.strip(),
+                element_type=data.get("element_type") if isinstance(data.get("element_type"), str) else None,
+                region=data.get("region") if isinstance(data.get("region"), str) else None,
+                action_id=action_id,
+                message=data.get("announcement") if isinstance(data.get("announcement"), str) else None,
+            )
+            try:
+                _run(_submit_event_to_adaptation(event))
+                _json_response(self, 200, {
+                    "ok": True,
+                    "source": "sc-memory",
+                    "event_id": event.id,
+                    "processing_status": "processed",
+                })
+            except Exception as exc:
+                _json_response(self, 502, {"ok": False, "error": str(exc), "event_id": event.id})
             return
 
         if path == "/api/event":
@@ -825,6 +887,9 @@ class Handler(BaseHTTPRequestHandler):
                 event_type=et,
                 session_id=data.get('session_id'),
                 element_id=data.get("element_id"),
+                element_label=data.get("element_label"),
+                element_type=data.get("element_type"),
+                region=data.get("region"),
                 error_code=data.get("error_code"),
                 message=data.get("message"),
                 help_type=data.get("help_type"),
@@ -847,7 +912,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             async def handle():
-                await _module_a.handle_event(event)
+                await _submit_event_to_adaptation(event)
                 m = await _module_a.get_user_model(event.user_id)
                 return m
 

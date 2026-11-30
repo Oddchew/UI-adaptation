@@ -80,29 +80,173 @@ function speak(text: string): void {
   window.speechSynthesis.speak(utterance)
 }
 
-function accessibleLabel(target: Element): string {
-  const control = target.closest(
-    'button, input, select, textarea, [role="button"], [data-voice-label], [data-contains-id]',
-  ) || target.closest('label')?.querySelector('button, input, select, textarea')
-  if (!(control instanceof HTMLElement)) return ''
+type InteractionDescription = {
+  actionId: 'click_control' | 'select_component' | 'select_library_type' | 'select_option' | 'toggle_library_group'
+  label: string
+  announcement: string
+  elementId?: string
+  elementType?: string
+  region: string
+}
 
-  const label = control.dataset.voiceLabel
-    || control.getAttribute('aria-label')
-    || control.getAttribute('title')
-  if (label && label.trim()) return label.trim()
+function cleanLabel(value: string): string {
+  return value
+    .replace(/[▸▾·×✕+−]/g, ' ')
+    .replace(/\s*\([a-z0-9_-]{5,}\)\s*/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200)
+}
 
-  if (control instanceof HTMLSelectElement) {
-    const selected = control.selectedOptions[0]?.textContent?.trim()
-    if (selected) return selected
+function visibleControlText(control: HTMLElement): string {
+  const clone = control.cloneNode(true) as HTMLElement
+  clone.querySelectorAll('[aria-hidden="true"], .tree-twist, .panel-head__mark, .prop-id, .canvas-handle')
+    .forEach((element) => element.remove())
+  return cleanLabel(clone.textContent || '')
+}
+
+function regionFor(element: Element): string {
+  if (element.closest('.left-panel--structure')) return 'Панель вложений'
+  if (element.closest('.left-panel--library')) return 'Библиотека компонентов'
+  if (element.closest('.editor-col--side')) return 'Боковая панель свойств'
+  if (element.closest('.work-area')) return 'Рабочая область'
+  if (element.closest('.editor-toolbar')) return 'Панель инструментов'
+  return 'Интерфейс редактора'
+}
+
+function describeClick(target: Element): InteractionDescription | null {
+  const component = target.closest<HTMLElement>('.canvas-item-wrap[data-id], [data-contains-id]')
+  if (component) {
+    const label = cleanLabel(component.dataset.voiceLabel || '')
+      || cleanLabel(component.querySelector('.tree-row__text, .canvas-item__title, .canvas-item__badge')?.textContent || '')
+    if (label) {
+      const type = cleanLabel(component.dataset.voiceType || '')
+      return {
+        actionId: 'select_component',
+        label,
+        announcement: type
+          ? `Выбран компонент: ${label}, тип ${type}`
+          : `Выбран компонент: ${label}`,
+        elementId: component.dataset.containsId || component.dataset.id,
+        elementType: type || undefined,
+        region: regionFor(component),
+      }
+    }
   }
-  if (control instanceof HTMLInputElement && (control.type === 'text' || control.type === 'search')) {
-    const text = control.value.trim() || control.placeholder.trim()
-    if (text) return text
+
+  const control = target.closest<HTMLElement>('button, [role="button"], [data-editor-action]')
+  if (!control || control.closest('[data-editor-a11y-controls]')) return null
+  if (control instanceof HTMLButtonElement && control.disabled) return null
+
+  const libraryRow = control.closest('.left-panel--library .tree-row')
+  if (libraryRow) {
+    const label = cleanLabel(control.querySelector('.tree-row__text')?.textContent || visibleControlText(control))
+    if (!label) return null
+    const item = control.closest('.tree-item')
+    if (item?.querySelector(':scope > .tree-list')) {
+      return {
+        actionId: 'toggle_library_group',
+        label,
+        announcement: `Переключён раздел библиотеки: ${label}`,
+        region: regionFor(control),
+      }
+    }
+    return {
+      actionId: 'select_library_type',
+      label,
+      announcement: `Выбран тип компонента: ${label}`,
+      elementType: label,
+      region: regionFor(control),
+    }
   }
 
-  const wrappingLabel = control.closest('label')?.textContent?.trim()
-  if (wrappingLabel) return wrappingLabel.replace(/\s+/g, ' ')
-  return (control.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120)
+  let label = cleanLabel(control.dataset.voiceLabel || '')
+    || cleanLabel(control.getAttribute('aria-label') || '')
+    || cleanLabel(control.getAttribute('title') || '')
+  if (!label) {
+    label = cleanLabel(control.querySelector('.panel-head__label-row, .tree-row__text')?.textContent || '')
+      || visibleControlText(control)
+  }
+  if (!label && /^[×✕x]$/i.test((control.textContent || '').trim())) {
+    const attached = cleanLabel(control.parentElement?.querySelector('.prop-link-text')?.textContent || '')
+    if (attached) label = `Удалить вложение ${attached}`
+  }
+  if (!label) return null
+  return {
+    actionId: 'click_control',
+    label,
+    announcement: `Нажато: ${label}`,
+    elementId: control.dataset.actionId,
+    elementType: control.dataset.actionType,
+    region: regionFor(control),
+  }
+}
+
+function describeSelection(target: EventTarget | null): InteractionDescription | null {
+  if (!(target instanceof HTMLSelectElement) || target.closest('[data-editor-a11y-controls]')) return null
+  const option = target.selectedOptions[0]
+  if (!option || option.disabled || !option.value) return null
+  const label = cleanLabel(option.dataset.voiceLabel || option.textContent || '')
+  if (!label) return null
+  const type = cleanLabel(option.dataset.voiceType || target.dataset.voiceType || '')
+  const ownerLabel = cleanLabel(target.closest('label')?.querySelector('span')?.textContent || '')
+  const attachment = ownerLabel.toLowerCase().includes('влож')
+  return {
+    actionId: 'select_option',
+    label,
+    announcement: attachment
+      ? `Выбрано вложение: ${label}${type ? `, тип ${type}` : ''}`
+      : `Выбрано: ${label}${type ? `, тип ${type}` : ''}`,
+    elementId: option.value,
+    elementType: type || undefined,
+    region: regionFor(target),
+  }
+}
+
+function describeOptionMouseDown(target: EventTarget | null): InteractionDescription | null {
+  if (!(target instanceof HTMLOptionElement)) return null
+  const select = target.closest('select.prop-target-select')
+  if (!select || target.disabled || !target.value) return null
+  const label = cleanLabel(target.dataset.voiceLabel || target.textContent || '')
+  if (!label) return null
+  const type = cleanLabel(target.dataset.voiceType || '')
+  const ownerLabel = cleanLabel(select.closest('label')?.querySelector('span')?.textContent || '')
+  return {
+    actionId: 'select_option',
+    label,
+    announcement: ownerLabel.toLowerCase().includes('влож')
+      ? `Выбрано вложение: ${label}${type ? `, тип ${type}` : ''}`
+      : `Выбрано: ${label}${type ? `, тип ${type}` : ''}`,
+    elementId: target.value,
+    elementType: type || undefined,
+    region: regionFor(select),
+  }
+}
+
+function sendInteraction(description: InteractionDescription): void {
+  void fetch(API_BASE + '/api/editor/interaction', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      user_id: USER_ID,
+      interface_id: INTERFACE_ID,
+      session_id: getSessionId(),
+      action_id: description.actionId,
+      element_id: description.elementId,
+      element_label: description.label,
+      element_type: description.elementType,
+      region: description.region,
+      announcement: description.announcement,
+    }),
+  }).then(async (response) => {
+    if (response.ok) return
+    const data = await response.json().catch(() => ({}))
+    throw new Error(data.error || 'HTTP ' + response.status)
+  }).catch((error: unknown) => {
+    window.dispatchEvent(new CustomEvent('editor:adaptation-event-error', {
+      detail: { message: error instanceof Error ? error.message : String(error) },
+    }))
+  })
 }
 
 function audioFilename(mimeType: string): string {
@@ -132,6 +276,16 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
   const streamRef = useRef<MediaStream | null>(null)
   const chunksRef = useRef<Blob[]>([])
   const recordTimeoutRef = useRef<number | null>(null)
+  const lastInteractionRef = useRef({ key: '', at: 0 })
+
+  useEffect(() => {
+    const onEventError = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: string }>).detail
+      setStatus('Действие не записалось в базу знаний: ' + (detail?.message || 'ошибка соединения'))
+    }
+    window.addEventListener('editor:adaptation-event-error', onEventError)
+    return () => window.removeEventListener('editor:adaptation-event-error', onEventError)
+  }, [])
 
   const readState = useCallback(async () => {
     const url = API_BASE + '/api/editor/state?user_id=' + encodeURIComponent(USER_ID)
@@ -337,19 +491,31 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
     if (state.speechEnabled) speak(text)
   }, [state.speechEnabled])
 
-  const onClickCapture: MouseEventHandler<HTMLDivElement> = useCallback((event) => {
-    if (!state.speechEnabled || !(event.target instanceof Element)) return
-    if (event.target.closest('[data-editor-a11y-controls]')) return
-    const label = accessibleLabel(event.target)
-    if (label) speak('Нажато: ' + label)
+  const reportInteraction = useCallback((description: InteractionDescription) => {
+    const key = [description.actionId, description.elementId || '', description.label].join('|')
+    const now = Date.now()
+    if (lastInteractionRef.current.key === key && now - lastInteractionRef.current.at < 400) return
+    lastInteractionRef.current = { key, at: now }
+    sendInteraction(description)
+    if (state.speechEnabled) speak(description.announcement)
   }, [state.speechEnabled])
 
-  const onThemeChange = (event: ChangeEvent<HTMLSelectElement>) => {
-    void savePreference('theme', event.target.value as EditorTheme).catch(() => undefined)
-  }
-  const onSpeechChange = (event: ChangeEvent<HTMLInputElement>) => {
-    void savePreference('speech_enabled', event.target.checked).catch(() => undefined)
-  }
+  const onClickCapture: MouseEventHandler<HTMLDivElement> = useCallback((event) => {
+    if (!(event.target instanceof Element)) return
+    const description = describeClick(event.target)
+    if (description) reportInteraction(description)
+  }, [reportInteraction])
+
+  const onMouseDownCapture: MouseEventHandler<HTMLDivElement> = useCallback((event) => {
+    const description = describeOptionMouseDown(event.target)
+    if (description) reportInteraction(description)
+  }, [reportInteraction])
+
+  const onChangeCapture = useCallback((event: ChangeEvent<HTMLDivElement>) => {
+    const description = describeSelection(event.target)
+    if (description) reportInteraction(description)
+  }, [reportInteraction])
+
   const submitTextSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const input = event.currentTarget.elements.namedItem('voice-target')
@@ -389,24 +555,26 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
         className="editor-accessibility-root"
         data-editor-theme={state.theme}
         onClickCapture={onClickCapture}
+        onMouseDownCapture={onMouseDownCapture}
+        onChangeCapture={onChangeCapture}
       >
         <section className="editor-accessibility-bar" data-editor-a11y-controls aria-label="Доступность редактора">
-          <label className="editor-accessibility-bar__control">
-            <span>Тема</span>
-            <select value={state.theme} onChange={onThemeChange} disabled={busy || recording || transcribing}>
-              <option value="light">Светлая</option>
-              <option value="dark">Тёмная</option>
-            </select>
-          </label>
-          <label className="editor-accessibility-bar__toggle">
-            <input
-              type="checkbox"
-              checked={state.speechEnabled}
-              onChange={onSpeechChange}
-              disabled={busy || recording || transcribing}
-            />
-            <span>Озвучивать действия</span>
-          </label>
+          <button
+            type="button"
+            aria-pressed={state.theme === 'dark'}
+            onClick={() => void savePreference('theme', state.theme === 'dark' ? 'light' : 'dark').catch(() => undefined)}
+            disabled={busy || recording || transcribing}
+          >
+            {state.theme === 'dark' ? 'Тёмная тема включена' : 'Включить тёмную тему'}
+          </button>
+          <button
+            type="button"
+            aria-pressed={state.speechEnabled}
+            onClick={() => void savePreference('speech_enabled', !state.speechEnabled).catch(() => undefined)}
+            disabled={busy || recording || transcribing}
+          >
+            {state.speechEnabled ? 'Режим для слабовидящих включён' : 'Режим для слабовидящих'}
+          </button>
           <button
             type="button"
             onClick={() => void startVoiceSearch()}
