@@ -1,0 +1,103 @@
+services:
+  knowledge-base:
+    image: ostis-ui-adaptation/knowledge-base:local
+    build:
+      context: ./upstream/ostis-example-app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - ./upstream/ostis-example-app:/knowledge-base
+      - kb-data:/knowledge-base/kb.bin
+    networks:
+      - adaptation-demo
+    environment:
+      KB_PATH: /knowledge-base/knowledge-base/demo_sources
+      BINARY_PATH: /example-app/install/sc-machine/bin
+      CONFIG_PATH: /knowledge-base/ostis-example-app.ini
+      SC_SERVER_HOST: 0.0.0.0
+      LD_LIBRARY_PATH: "/example-app/install/sc-machine/lib:/example-app/install/sc-machine/lib/extensions:/example-app/install/scl-machine/lib:/example-app/install/scl-machine/lib/extensions"
+      EXTENSIONS_PATH: "/example-app/build/Release/extensions;/example-app/install/sc-machine/lib/extensions;/example-app/install/scl-machine/lib/extensions;/example-app/install/non-atomic-action-interpreter-module/lib/extensions;install/fixed-search-strategy-template-processing-module/lib/extensions"
+    command: ["run"]
+    healthcheck:
+      test: ["CMD", "/bin/bash", "-c", "source /example-app/.venv/bin/activate && python3 /example-app/scripts/healthcheck.py"]
+      interval: 5s
+      timeout: 10s
+      retries: 12
+      start_period: 120s
+
+  adaptation:
+    image: ostis-ui-adaptation/main:local
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.adaptation
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    ports:
+      - "127.0.0.1:8765:8765"
+    depends_on:
+      knowledge-base:
+        condition: service_healthy
+    networks:
+      - adaptation-demo
+    volumes:
+      - module-c-version-state:/data
+    environment:
+      MODULE_A_HOST: 0.0.0.0
+      MODULE_A_PORT: "8765"
+      SC_WS_URL: ws://knowledge-base:8090/ws_json
+      MODULE_A_USE_SC: "1"
+      MODULE_C_USE_SC: "1"
+      MODULE_C_ALLOW_SHARED_SESSION_MODEL: "1"
+      MODULE_C_DB: /data/module_c.sqlite3
+      MODULE_C_TIMEOUT: "8"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json, urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8765/api/health', timeout=2)); assert d.get('ok') is True and d.get('sc') is True"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+
+  editor:
+    image: ostis-ui-adaptation/editor:local
+    build:
+      context: ./upstream/ostis-ui-editor
+      dockerfile: Dockerfile.ui-adaptation
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      knowledge-base:
+        condition: service_healthy
+      adaptation:
+        condition: service_healthy
+    networks:
+      - adaptation-demo
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+      start_period: 15s
+
+  sc-web:
+    image: ostis/sc-web:0.9.0
+    build:
+      context: ./upstream/ostis-example-app/interface/sc-web
+    profiles: [observability]
+    ports:
+      - "127.0.0.1:8002:8000"
+    depends_on:
+      knowledge-base:
+        condition: service_healthy
+    networks:
+      - adaptation-demo
+    command: ["--server-host=knowledge-base"]
+
+networks:
+  adaptation-demo:
+
+volumes:
+  kb-data:
+  module-c-version-state:

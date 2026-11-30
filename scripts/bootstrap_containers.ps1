@@ -1,0 +1,102 @@
+param()
+
+$ErrorActionPreference = 'Stop'
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$workspaceRoot = Split-Path -Parent $repoRoot
+$upstreamRoot = Join-Path $repoRoot 'upstream'
+New-Item -ItemType Directory -Path $upstreamRoot -Force | Out-Null
+
+function Copy-TreeContents([string]$Source, [string]$Destination) {
+    if (-not (Test-Path -LiteralPath $Source -PathType Container)) {
+        throw "Required source directory is missing: $Source"
+    }
+    New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+    $sourceRoot = (Resolve-Path -LiteralPath $Source).Path.TrimEnd('\')
+    foreach ($item in Get-ChildItem -LiteralPath $sourceRoot -Force -Recurse) {
+        $relative = $item.FullName.Substring($sourceRoot.Length).TrimStart([char]92)
+        $target = Join-Path $Destination $relative
+        if ($item.PSIsContainer) {
+            New-Item -ItemType Directory -Path $target -Force | Out-Null
+        } else {
+            $targetDirectory = Split-Path -Parent $target
+            New-Item -ItemType Directory -Path $targetDirectory -Force | Out-Null
+            Copy-Item -LiteralPath $item.FullName -Destination $target -Force
+        }
+    }
+}
+
+$repositories = @(
+    @{ Name = 'ostis-example-app'; Url = 'https://github.com/ostis-apps/ostis-example-app.git'; Commit = '48218b5b5dba2288b030368f77bd82c3c05d08b5' },
+    @{ Name = 'ostis-ui-editor'; Url = 'https://github.com/vodo4kin/ostis-ui-editor.git'; Commit = 'f6bb2e642d18872cc5b3c2dea706d43d813408a6' }
+)
+
+foreach ($repo in $repositories) {
+    $path = Join-Path $upstreamRoot $repo.Name
+    if (-not (Test-Path -LiteralPath (Join-Path $path '.git'))) {
+        if (Test-Path -LiteralPath $path) {
+            throw "Refusing to use a non-git directory at $path"
+        }
+        & git clone --filter=blob:none --no-checkout $repo.Url $path
+        if ($LASTEXITCODE -ne 0) { throw "git clone failed for $($repo.Name)" }
+        & git -C $path fetch --depth=1 origin $repo.Commit
+        if ($LASTEXITCODE -ne 0) { throw "git fetch failed for $($repo.Name)" }
+        & git -C $path checkout --detach $repo.Commit
+        if ($LASTEXITCODE -ne 0) { throw "git checkout failed for $($repo.Name)" }
+    }
+
+    $head = (& git -C $path rev-parse HEAD).Trim()
+    if ($head -ne $repo.Commit) {
+        throw "$($repo.Name) is at $head, expected $($repo.Commit); refusing to overwrite it"
+    }
+}
+
+# The IMS submodule contains paths longer than the default Windows Git limit.
+$appPath = Join-Path $upstreamRoot 'ostis-example-app'
+& git -c core.longpaths=true -C $appPath submodule update --init --recursive
+if ($LASTEXITCODE -ne 0) { throw 'ostis-example-app submodule checkout failed' }
+
+# Compose takes the shared secret/config file from the workspace parent.
+$workspaceEnv = Join-Path $workspaceRoot '.env'
+if (-not (Test-Path -LiteralPath $workspaceEnv)) {
+    Copy-Item -LiteralPath (Join-Path $repoRoot '.env.example') -Destination $workspaceEnv
+    Write-Host "Created $workspaceEnv from .env.example; add GROQ_API_KEY there if voice recognition is needed."
+}
+
+# Build a compact KB source tree with the official OSTIS UI schema, the A/C
+# schemas in this repository, and the course interface used by the editor demo.
+$knowledgeBase = Join-Path $appPath 'knowledge-base'
+$demoSources = Join-Path $knowledgeBase 'demo_sources'
+$resolvedKbPath = (Resolve-Path -LiteralPath $knowledgeBase).Path.TrimEnd('\')
+if (Test-Path -LiteralPath $demoSources) {
+    $resolvedDemoSources = (Resolve-Path -LiteralPath $demoSources).Path.TrimEnd('\')
+    if (-not $resolvedDemoSources.StartsWith($resolvedKbPath + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "Refusing to clear demo sources outside the knowledge-base directory: $resolvedDemoSources"
+    }
+    Remove-Item -LiteralPath $resolvedDemoSources -Recurse -Force
+}
+$null = New-Item -ItemType Directory -Path $demoSources -Force
+$imsSource = Join-Path $knowledgeBase 'ims.ostis.kb'
+$imsTarget = Join-Path $demoSources 'ims.ostis.kb'
+New-Item -ItemType Directory -Path $imsTarget -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $imsSource 'specification.scs') -Destination $imsTarget -Force
+Copy-TreeContents (Join-Path $imsSource 'ui') (Join-Path $imsTarget 'ui')
+
+foreach ($relativeSource in @(
+    'non_subject_domain_concepts',
+    'subject_domain_of_fixed_search_strategy_templates',
+    'subject_domain_of_scp_language',
+    'ui_editor_model',
+    'ui_menu'
+)) {
+    Copy-TreeContents (Join-Path $knowledgeBase $relativeSource) (Join-Path $demoSources $relativeSource)
+}
+Copy-TreeContents (Join-Path $repoRoot 'sc') (Join-Path $demoSources 'ui_adaptation')
+Copy-TreeContents (Join-Path $repoRoot 'integration\kb\examples\subject_domain_of_python_tutor') (Join-Path $demoSources 'examples\subject_domain_of_python_tutor')
+
+$editorPath = Join-Path $upstreamRoot 'ostis-ui-editor'
+& (Join-Path $repoRoot 'scripts\apply_editor_overlay.ps1') -EditorRepository $editorPath
+if ($LASTEXITCODE -ne 0) { throw 'Could not install the UI-adaptation editor overlay' }
+Copy-Item -LiteralPath (Join-Path $repoRoot 'docker\Dockerfile.editor') -Destination (Join-Path $editorPath 'Dockerfile.ui-adaptation') -Force
+
+Write-Host 'Container sources are ready.'
+Write-Host 'Next: docker compose build; docker compose run --rm knowledge-base build; docker compose up -d'

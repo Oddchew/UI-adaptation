@@ -11,6 +11,73 @@
 
 ## Запуск на Windows
 
+### Полный локальный запуск в Docker
+
+Для воспроизводимого демо нужны Git, Docker Desktop с Linux containers и Compose. Из корня `UI-adaptation` выполните:
+
+```powershell
+.\scripts\bootstrap_containers.ps1
+docker compose build
+docker compose run --rm knowledge-base build
+docker compose up -d
+```
+
+Bootstrap клонирует в игнорируемую папку `upstream/` закреплённые версии `ostis-example-app` и `ostis-ui-editor`, подключает SC-схемы из этого репозитория и устанавливает overlay редактора. Он создаёт общий `..\.env` из `.env.example`, только если файла ещё нет, и не перезаписывает существующий `.env`. Полная IMS в демо не загружается: в сборку включены базовые схемы UI, схемы адаптации и две SC-модели Python Tutor.
+
+Compose поднимает три сервиса:
+
+| Сервис | Адрес | Назначение |
+|---|---|---|
+| React-редактор | http://localhost:5173 | Интерфейс коллеги с настройками темы, озвучиванием и голосовым поиском |
+| sc-machine / БЗ | `ws://localhost:8090/ws_json` | SC-память и модели UI; браузер редактора подключается к ней напрямую |
+| Адаптационный API | http://localhost:8765 | Модули A/B/C и SC-журнал событий; просмотр журнала: http://localhost:8765/events |
+
+Чтобы посмотреть граф БЗ в sc-web, запустите дополнительный сервис:
+
+```powershell
+docker compose --profile observability up -d sc-web
+```
+
+Он доступен на http://localhost:8002. Данные sc-machine и SQLite-версии Module C хранятся в Docker volumes. После изменения SC-файлов остановите сервисы, повторно выполните bootstrap (он перенесёт обновлённые модели в `upstream/`), пересоберите БЗ и поднимите контейнеры:
+
+```powershell
+docker compose stop editor adaptation knowledge-base
+.\scripts\bootstrap_containers.ps1
+docker compose run --rm knowledge-base build
+docker compose up -d
+```
+
+После запуска можно проверить готовность адаптационного контура и прочитать состояние настроек:
+
+```powershell
+docker compose ps
+Invoke-RestMethod http://localhost:8765/api/health
+Invoke-RestMethod 'http://localhost:8765/api/editor/state?user_id=student_demo_replay'
+```
+
+В ответе health ожидаются `ok`, `sc` и `sc_c` со значением `true`; после выбора темы поле `source` в состоянии должно быть `sc-memory`.
+
+Для Whisper через Groq добавьте `GROQ_API_KEY` в общий `..\.env` и пересоздайте адаптационный сервис:
+
+```powershell
+docker compose up -d --force-recreate adaptation
+```
+
+Без ключа редактор и остальные функции запускаются, но распознавание речи вернёт `503` до добавления ключа.
+
+### Что сейчас можно проверить
+
+- Выбрать тему в редакторе и проверить, что предпочтение записалось через Module A в SC и читается обратно из SC.
+- Включить озвучивание и нажимать элементы редактора: подписи произносит встроенный синтезатор браузера.
+- Найти компонент голосом или текстом; голосовое распознавание требует Groq API key.
+- Проверить состояние пользователя на `http://localhost:8765/api/editor/state?user_id=student_demo_replay` и события на `http://localhost:8765/api/events?user_id=student_demo_replay&interface_id=ostis_ui_editor`.
+
+Это воспроизводит текущий сценарий настроек редактора и записи данных в БЗ. Общие клики/ошибки/повторные неуспешные действия из редактора пока не все отправляются как события адаптации, а автоматические правила B не управляют произвольными компонентами этого редактора. Это следующий шаг интеграции; сейчас не следует считать Docker-демо полным замкнутым циклом адаптации.
+
+Первичная сборка образа OSTIS и базы может занять несколько минут. Если порты `5173`, `8090`, `8765` или `8002` заняты, остановите конфликтующие локальные процессы либо измените публикацию портов в `docker-compose.yml`.
+
+### Ручной запуск без Docker
+
 Нужен запущенный `sc-server` на `127.0.0.1:8090`. Из корня `UI-adaptation` выполните:
 
 ```powershell

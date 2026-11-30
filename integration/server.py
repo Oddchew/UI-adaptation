@@ -81,6 +81,7 @@ from module_c.catalog import ADAPTABLE_PROPERTIES
 
 STATIC = Path(__file__).resolve().parent / "static"
 PORT = int(os.environ.get("MODULE_A_PORT", "8765"))
+HOST = os.environ.get("MODULE_A_HOST", "127.0.0.1")
 SC_WS = os.environ.get("SC_WS_URL", "ws://127.0.0.1:8090/ws_json")
 USE_SC = os.environ.get("MODULE_A_USE_SC", "0") not in ("0", "false", "False")
 USE_SC_C = os.environ.get("MODULE_C_USE_SC", "0") not in ("0", "false", "False")
@@ -886,8 +887,9 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     _start_async_loop()
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    print(f"[http] http://127.0.0.1:{PORT}/")
+    server = ThreadingHTTPServer((HOST, PORT), Handler)
+    display_host = "127.0.0.1" if HOST in ("0.0.0.0", "::") else HOST
+    print(f"[http] http://{display_host}:{PORT}/")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -1,0 +1,11 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+COPY . /app
+RUN python -m pip install --no-cache-dir -e ".[sc]"
+
+EXPOSE 8765
+CMD ["python", "-u", "integration/server.py"]

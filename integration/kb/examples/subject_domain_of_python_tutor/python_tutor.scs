@@ -1,0 +1,71 @@
+// Предметная область учебного прототипа. Она не содержит UI-компонентов.
+concept_python_tutor_session <- sc_node_class;;
+concept_python_task <- sc_node_class;;
+concept_python_test_case <- sc_node_class;;
+concept_python_attempt <- sc_node_class;;
+concept_python_message <- sc_node_class;;
+
+nrel_python_tutor_task <- sc_node_non_role_relation;;
+nrel_python_current_task <- sc_node_non_role_relation;;
+nrel_python_task_order <- sc_node_non_role_relation;;
+nrel_python_task_title <- sc_node_non_role_relation;;
+nrel_python_task_condition <- sc_node_non_role_relation;;
+nrel_python_task_test <- sc_node_non_role_relation;;
+nrel_python_test_input <- sc_node_non_role_relation;;
+nrel_python_test_expected <- sc_node_non_role_relation;;
+nrel_python_task_attempt <- sc_node_non_role_relation;;
+nrel_python_attempt_code <- sc_node_non_role_relation;;
+nrel_python_attempt_passed <- sc_node_non_role_relation;;
+nrel_python_attempt_total <- sc_node_non_role_relation;;
+nrel_python_attempt_created_at <- sc_node_non_role_relation;;
+nrel_python_attempt_results <- sc_node_non_role_relation;;
+nrel_python_task_message <- sc_node_non_role_relation;;
+nrel_python_message_role <- sc_node_non_role_relation;;
+nrel_python_message_content <- sc_node_non_role_relation;;
+nrel_python_message_created_at <- sc_node_non_role_relation;;
+nrel_python_message_model <- sc_node_non_role_relation;;
+
+action_check_solution <- sc_node_class;;
+action_ask_assistant <- sc_node_class;;
+action_change_task <- sc_node_class;;
+
+python_tutor_session <- concept_python_tutor_session;;
+
+python_task_sum <- concept_python_task;;
+python_tutor_session => nrel_python_tutor_task: python_task_sum;;
+python_tutor_session => nrel_python_current_task: python_task_sum;;
+python_task_sum => nrel_python_task_order: [1];;
+python_task_sum => nrel_python_task_title: [Упражнение: сумма двух чисел];;
+python_task_sum => nrel_python_task_condition:
+    [Считайте два целых числа и выведите их сумму.];;
+
+python_test_sum_1 <- concept_python_test_case;;
+python_task_sum => nrel_python_task_test: python_test_sum_1;;
+python_test_sum_1 => nrel_python_test_input: [2 3
+];;
+python_test_sum_1 => nrel_python_test_expected: [5];;
+
+python_test_sum_2 <- concept_python_test_case;;
+python_task_sum => nrel_python_task_test: python_test_sum_2;;
+python_test_sum_2 => nrel_python_test_input: [-4 9
+];;
+python_test_sum_2 => nrel_python_test_expected: [5];;
+
+python_task_max <- concept_python_task;;
+python_tutor_session => nrel_python_tutor_task: python_task_max;;
+python_task_max => nrel_python_task_order: [2];;
+python_task_max => nrel_python_task_title: [Упражнение: максимум трёх чисел];;
+python_task_max => nrel_python_task_condition:
+    [Считайте три целых числа и выведите наибольшее.];;
+
+python_test_max_1 <- concept_python_test_case;;
+python_task_max => nrel_python_task_test: python_test_max_1;;
+python_test_max_1 => nrel_python_test_input: [2 7 3
+];;
+python_test_max_1 => nrel_python_test_expected: [7];;
+
+python_test_max_2 <- concept_python_test_case;;
+python_task_max => nrel_python_task_test: python_test_max_2;;
+python_test_max_2 => nrel_python_test_input: [-8 -2 -5
+];;
+python_test_max_2 => nrel_python_test_expected: [-2];;
