@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useEditorSession } from '../model/useEditorSession'
 import { useEditorAccessibility } from '../accessibility/EditorAccessibilityProvider'
+import { firstVoiceLabel } from '../accessibility/voiceLabels'
 import { labelOfType } from '../model/catalog'
 import type { UiComponent } from '../model/types'
 import { ChatPanel } from './ChatPanel'
@@ -132,23 +133,35 @@ export function EditorShell() {
 
   useEffect(() => {
     const byId = new Map(session.model.components.map((component) => [component.id, component]))
-    document.querySelectorAll<HTMLElement>('.canvas-item-wrap[data-id], [data-contains-id]').forEach((element) => {
-      const id = element.dataset.containsId || element.dataset.id
-      const component = id ? byId.get(id) : undefined
-      if (!component) return
-      element.dataset.voiceLabel = component.props.name
-        || component.props.text_value
-        || labelOfType(component.typeId)
-      element.dataset.voiceType = labelOfType(component.typeId)
-    })
-    document.querySelectorAll<HTMLOptionElement>('select.prop-target-select option[value]').forEach((option) => {
-      const component = byId.get(option.value)
-      if (!component) return
-      option.dataset.voiceLabel = component.props.name
-        || component.props.text_value
-        || labelOfType(component.typeId)
-      option.dataset.voiceType = labelOfType(component.typeId)
-    })
+    const syncVoiceLabels = () => {
+      document.querySelectorAll<HTMLElement>('.canvas-item-wrap[data-id], [data-contains-id]').forEach((element) => {
+        const id = element.dataset.containsId || element.dataset.id
+        const component = id ? byId.get(id) : undefined
+        if (!component) return
+        element.dataset.voiceLabel = firstVoiceLabel(
+          component.props.name,
+          component.props.text_value,
+          labelOfType(component.typeId),
+        )
+        element.dataset.voiceType = labelOfType(component.typeId)
+      })
+      document.querySelectorAll<HTMLOptionElement>('select.prop-target-select option[value]').forEach((option) => {
+        const component = byId.get(option.value)
+        if (!component) return
+        option.dataset.voiceLabel = firstVoiceLabel(
+          component.props.name,
+          component.props.text_value,
+          labelOfType(component.typeId),
+        )
+        option.dataset.voiceType = labelOfType(component.typeId)
+      })
+    }
+
+    syncVoiceLabels()
+    const root = document.querySelector('.editor-accessibility-root') || document.body
+    const observer = new MutationObserver(syncVoiceLabels)
+    observer.observe(root, { childList: true, subtree: true })
+    return () => observer.disconnect()
   }, [session.model.components])
 
   const applyVoiceTarget = useCallback((target: VoiceTarget, announce = true) => {

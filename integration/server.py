@@ -25,8 +25,6 @@ import os
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
 import uuid
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -94,7 +92,6 @@ USE_SC_SHARED_SESSION_MODEL = os.environ.get(
 ) not in ("0", "false", "False")
 RULES_PATH = os.environ.get("ADAPTATION_RULES", "").strip()
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
-GROQ_TRANSCRIPTION_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 GROQ_TRANSCRIPTION_MODEL = "whisper-large-v3-turbo"
 MAX_GROQ_AUDIO_BYTES = 20 * 1024 * 1024
 MAX_GROQ_REQUEST_BYTES = 28 * 1024 * 1024
@@ -449,58 +446,22 @@ def _groq_transcribe(audio: bytes, mime_type: str) -> str:
     extension = extension_by_mime.get(mime)
     if not extension:
         raise ValueError("unsupported audio type")
+    from groq import APIConnectionError, APIStatusError, Groq
 
-    boundary = "----ostis-groq-" + uuid.uuid4().hex
-    chunks: list[bytes] = []
-    fields = {
-        "model": GROQ_TRANSCRIPTION_MODEL,
-        "language": "ru",
-        "response_format": "json",
-        "temperature": "0",
-    }
-    for name, value in fields.items():
-        chunks.extend([
-            ("--" + boundary + "\r\n").encode("ascii"),
-            ('Content-Disposition: form-data; name="' + name + '"\r\n\r\n').encode("ascii"),
-            value.encode("utf-8"),
-            b"\r\n",
-        ])
-    chunks.extend([
-        ("--" + boundary + "\r\n").encode("ascii"),
-        ('Content-Disposition: form-data; name="file"; filename="voice-command.' + extension + '"\r\n').encode("ascii"),
-        ("Content-Type: " + mime + "\r\n\r\n").encode("ascii"),
-        audio,
-        b"\r\n",
-        ("--" + boundary + "--\r\n").encode("ascii"),
-    ])
-    request = urllib.request.Request(
-        GROQ_TRANSCRIPTION_URL,
-        data=b"".join(chunks),
-        headers={
-            "Authorization": "Bearer " + GROQ_API_KEY,
-            "Content-Type": "multipart/form-data; boundary=" + boundary,
-            "Accept": "application/json",
-        },
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(request, timeout=45) as response:
-            result = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail = exc.read(2048).decode("utf-8", errors="replace")
-        try:
-            error_payload = json.loads(detail)
-            error_value = error_payload.get("error", detail)
-            if isinstance(error_value, dict):
-                detail = str(error_value.get("message") or error_value)
-            else:
-                detail = str(error_value)
-        except (json.JSONDecodeError, AttributeError):
-            pass
-        raise GroqTranscriptionError(exc.code, detail[:500]) from exc
-    except urllib.error.URLError as exc:
-        raise RuntimeError("could not reach Groq API: " + str(exc.reason)) from exc
-    transcript = result.get("text") if isinstance(result, dict) else None
+        client = Groq(api_key=GROQ_API_KEY, timeout=45.0, max_retries=0)
+        result = client.audio.transcriptions.create(
+            file=("voice-command." + extension, audio, mime),
+            model=GROQ_TRANSCRIPTION_MODEL,
+            language="ru",
+            response_format="json",
+            temperature=0.0,
+        )
+    except APIStatusError as exc:
+        raise GroqTranscriptionError(exc.status_code, str(exc)[:500]) from exc
+    except APIConnectionError as exc:
+        raise RuntimeError("could not reach Groq API: " + str(exc)) from exc
+    transcript = getattr(result, "text", None)
     if not isinstance(transcript, str):
         raise RuntimeError("Groq returned no transcript text")
     return transcript.strip()

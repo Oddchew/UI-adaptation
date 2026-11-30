@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from 'react'
 import './accessibility.css'
+import { cleanVoiceLabel, firstVoiceLabel, sameVoiceLabel } from './voiceLabels'
 
 type EditorTheme = 'light' | 'dark'
 type PreferenceKey = 'theme' | 'speech_enabled' | 'voice_target'
@@ -89,20 +90,13 @@ type InteractionDescription = {
   region: string
 }
 
-function cleanLabel(value: string): string {
-  return value
-    .replace(/[▸▾·×✕+−]/g, ' ')
-    .replace(/\s*\([a-z0-9_-]{5,}\)\s*/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 200)
-}
-
 function visibleControlText(control: HTMLElement): string {
   const clone = control.cloneNode(true) as HTMLElement
-  clone.querySelectorAll('[aria-hidden="true"], .tree-twist, .panel-head__mark, .prop-id, .canvas-handle')
+  clone.querySelectorAll(
+    '[aria-hidden="true"], [role="img"], svg, [data-icon], .tree-twist, .panel-head__mark, .prop-id, .canvas-handle',
+  )
     .forEach((element) => element.remove())
-  return cleanLabel(clone.textContent || '')
+  return cleanVoiceLabel(clone.textContent || '')
 }
 
 function regionFor(element: Element): string {
@@ -117,14 +111,17 @@ function regionFor(element: Element): string {
 function describeClick(target: Element): InteractionDescription | null {
   const component = target.closest<HTMLElement>('.canvas-item-wrap[data-id], [data-contains-id]')
   if (component) {
-    const label = cleanLabel(component.dataset.voiceLabel || '')
-      || cleanLabel(component.querySelector('.tree-row__text, .canvas-item__title, .canvas-item__badge')?.textContent || '')
+    const type = cleanVoiceLabel(component.dataset.voiceType || '')
+    const label = firstVoiceLabel(
+      component.dataset.voiceLabel,
+      component.querySelector('.tree-row__text, .canvas-item__title, .canvas-item__badge')?.textContent,
+      type,
+    )
     if (label) {
-      const type = cleanLabel(component.dataset.voiceType || '')
       return {
         actionId: 'select_component',
         label,
-        announcement: type
+        announcement: type && !sameVoiceLabel(label, type)
           ? `Выбран компонент: ${label}, тип ${type}`
           : `Выбран компонент: ${label}`,
         elementId: component.dataset.containsId || component.dataset.id,
@@ -140,7 +137,12 @@ function describeClick(target: Element): InteractionDescription | null {
 
   const libraryRow = control.closest('.left-panel--library .tree-row')
   if (libraryRow) {
-    const label = cleanLabel(control.querySelector('.tree-row__text')?.textContent || visibleControlText(control))
+    const label = firstVoiceLabel(
+      control.querySelector('.tree-row__text')?.textContent,
+      visibleControlText(control),
+      control.getAttribute('aria-label'),
+      control.title,
+    )
     if (!label) return null
     const item = control.closest('.tree-item')
     if (item?.querySelector(':scope > .tree-list')) {
@@ -160,15 +162,15 @@ function describeClick(target: Element): InteractionDescription | null {
     }
   }
 
-  let label = cleanLabel(control.dataset.voiceLabel || '')
-    || cleanLabel(control.getAttribute('aria-label') || '')
-    || cleanLabel(control.getAttribute('title') || '')
-  if (!label) {
-    label = cleanLabel(control.querySelector('.panel-head__label-row, .tree-row__text')?.textContent || '')
-      || visibleControlText(control)
-  }
-  if (!label && /^[×✕x]$/i.test((control.textContent || '').trim())) {
-    const attached = cleanLabel(control.parentElement?.querySelector('.prop-link-text')?.textContent || '')
+  let label = firstVoiceLabel(
+    control.dataset.voiceLabel,
+    control.querySelector('.panel-head__label-row, .panel-head__label, .tree-row__text')?.textContent,
+    visibleControlText(control),
+    control.getAttribute('aria-label'),
+    control.title,
+  )
+  if (!label && /^[\s×✕✖✗✘☓⨯❌xX]+$/u.test(control.textContent || '')) {
+    const attached = cleanVoiceLabel(control.parentElement?.querySelector('.prop-link-text')?.textContent || '')
     if (attached) label = `Удалить вложение ${attached}`
   }
   if (!label) return null
@@ -186,17 +188,18 @@ function describeSelection(target: EventTarget | null): InteractionDescription |
   if (!(target instanceof HTMLSelectElement) || target.closest('[data-editor-a11y-controls]')) return null
   const option = target.selectedOptions[0]
   if (!option || option.disabled || !option.value) return null
-  const label = cleanLabel(option.dataset.voiceLabel || option.textContent || '')
+  const type = cleanVoiceLabel(option.dataset.voiceType || target.dataset.voiceType || '')
+  const label = firstVoiceLabel(option.dataset.voiceLabel, option.textContent, type)
   if (!label) return null
-  const type = cleanLabel(option.dataset.voiceType || target.dataset.voiceType || '')
-  const ownerLabel = cleanLabel(target.closest('label')?.querySelector('span')?.textContent || '')
+  const ownerLabel = cleanVoiceLabel(target.closest('label')?.querySelector('span')?.textContent || '')
   const attachment = ownerLabel.toLowerCase().includes('влож')
+  const labelAndType = type && !sameVoiceLabel(label, type) ? `${label}, тип ${type}` : label
   return {
     actionId: 'select_option',
     label,
     announcement: attachment
-      ? `Выбрано вложение: ${label}${type ? `, тип ${type}` : ''}`
-      : `Выбрано: ${label}${type ? `, тип ${type}` : ''}`,
+      ? `Выбрано вложение: ${labelAndType}`
+      : `Выбрано: ${labelAndType}`,
     elementId: option.value,
     elementType: type || undefined,
     region: regionFor(target),
@@ -207,16 +210,17 @@ function describeOptionMouseDown(target: EventTarget | null): InteractionDescrip
   if (!(target instanceof HTMLOptionElement)) return null
   const select = target.closest('select.prop-target-select')
   if (!select || target.disabled || !target.value) return null
-  const label = cleanLabel(target.dataset.voiceLabel || target.textContent || '')
+  const type = cleanVoiceLabel(target.dataset.voiceType || '')
+  const label = firstVoiceLabel(target.dataset.voiceLabel, target.textContent, type)
   if (!label) return null
-  const type = cleanLabel(target.dataset.voiceType || '')
-  const ownerLabel = cleanLabel(select.closest('label')?.querySelector('span')?.textContent || '')
+  const ownerLabel = cleanVoiceLabel(select.closest('label')?.querySelector('span')?.textContent || '')
+  const labelAndType = type && !sameVoiceLabel(label, type) ? `${label}, тип ${type}` : label
   return {
     actionId: 'select_option',
     label,
     announcement: ownerLabel.toLowerCase().includes('влож')
-      ? `Выбрано вложение: ${label}${type ? `, тип ${type}` : ''}`
-      : `Выбрано: ${label}${type ? `, тип ${type}` : ''}`,
+      ? `Выбрано вложение: ${labelAndType}`
+      : `Выбрано: ${labelAndType}`,
     elementId: target.value,
     elementType: type || undefined,
     region: regionFor(select),
