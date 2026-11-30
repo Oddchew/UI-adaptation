@@ -414,10 +414,6 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
       }
       return
     }
-    if (!state.speechEnabled) {
-      setStatus('Сначала включите озвучивание действий')
-      return
-    }
     if (!transcriptionAvailable) {
       setStatus('Добавьте GROQ_API_KEY в .env рабочей папки и перезапустите adaptation')
       return
@@ -479,7 +475,7 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
       setRecording(false)
       setStatus('Нет доступа к микрофону: ' + (error instanceof Error ? error.message : String(error)))
     }
-  }, [recording, state.speechEnabled, transcriptionAvailable, transcribeAudio])
+  }, [recording, transcriptionAvailable, transcribeAudio])
 
   useEffect(() => () => {
     if (recordTimeoutRef.current !== null) window.clearTimeout(recordTimeoutRef.current)
@@ -582,7 +578,7 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
           <button
             type="button"
             onClick={() => void startVoiceSearch()}
-            disabled={busy || transcribing || (!state.speechEnabled && !recording)}
+            disabled={busy || transcribing}
             title={transcriptionAvailable
               ? 'Запишите команду голосом для Groq Whisper Turbo'
               : 'Задайте GROQ_API_KEY в .env рабочей папки, чтобы включить распознавание'}
