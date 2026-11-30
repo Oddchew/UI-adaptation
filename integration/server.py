@@ -317,3 +317,479 @@ async def _bootstrap() -> None:
             print("[sc-agent] polling SC event trigger queue")
     _ready = True
     print("[module-a] ready")
+
+
+async def _submit_event_to_adaptation(event: InteractionEvent) -> None:
+    if _sc_trigger_agent is not None:
+        await _sc_trigger_agent.submit(event)
+        return
+    if _module_a is None:
+        raise RuntimeError("Module A is not ready")
+    await _module_a.handle_event(event)
+
+
+def _start_async_loop() -> None:
+    global _loop
+
+    def runner():
+        global _loop
+        _loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(_loop)
+        _loop.run_until_complete(_bootstrap())
+        _loop.run_forever()
+
+    t = threading.Thread(target=runner, name="module-a-loop", daemon=True)
+    t.start()
+    # wait ready
+    for _ in range(100):
+        if _ready:
+            break
+        time.sleep(0.05)
+
+
+async def _ensure_interface(interface_id: str) -> None:
+    """Lazily import an interface snapshot from SC into Module C's version store."""
+    if not isinstance(interface_id, str) or not interface_id.strip():
+        raise ValueError("interface_id_required")
+    if _repository is None:
+        raise RuntimeError("repository_not_ready")
+    current = await _repository.current(interface_id)
+    if current:
+        model = current[1]
+    else:
+        adapter = getattr(_runtime, "model_adapter", None) if USE_SC_C else None
+        if adapter is None:
+            raise KeyError(f"unknown interface: {interface_id}")
+        model = await adapter.read_model(interface_id)
+        _repository.register(interface_id, model)
+    # Every component from the SC model receives the catalog's safe property
+    # allow-list. Component IDs are scoped by interface at command validation.
+    allowed = dict(_module_c.policy.allowed)
+    for component in model["components"]:
+        allowed[component["id"]] = set(ADAPTABLE_PROPERTIES)
+    _module_c.policy = AdaptationPolicy(allowed)
+
+
+def _json_response(handler: BaseHTTPRequestHandler, code: int, payload: Any) -> None:
+    body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+    handler.send_response(code)
+    handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Access-Control-Allow-Origin", "*")
+    handler.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+    handler.send_header("Access-Control-Allow-Headers", "Content-Type")
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def _read_json(handler: BaseHTTPRequestHandler) -> dict:
+    length = int(handler.headers.get("Content-Length") or 0)
+    raw = handler.rfile.read(length) if length else b"{}"
+    if not raw:
+        return {}
+    return json.loads(raw.decode("utf-8"))
+
+
+def _editor_accessibility_state(user_id: str) -> dict[str, Any]:
+    if _module_a is None:
+        raise RuntimeError("Module A is not ready")
+    storage = getattr(getattr(_module_a, "_storage", None), "_sc", None)
+    if storage is None or not _sc_ok:
+        raise RuntimeError("SC storage is not connected")
+
+    async def read_state():
+        model = await storage.get_user_model(user_id)
+        events = await storage.get_events(user_id, limit=500)
+        return model, events
+
+    model, events = _run(read_state())
+    theme: Any = "light"
+    if model and model.preferences.theme:
+        preference = model.preferences.theme
+        theme = getattr(preference, "value", preference)
+        if theme not in ("light", "dark"):
+            theme = "light"
+
+    latest: dict[str, InteractionEvent] = {}
+    for event in events:
+        if (
+            event.interface_id == "ostis_ui_editor"
+            and event.event_type == EventType.MANUAL_OVERRIDE
+            and event.property in ("speech_enabled", "voice_target")
+        ):
+            latest[event.property] = event
+
+    speech_event = latest.get("speech_enabled")
+    target_event = latest.get("voice_target")
+    speech_enabled = bool(speech_event.new_value) if speech_event else False
+    voice_target = target_event.new_value if target_event else None
+    if not isinstance(voice_target, str) or not voice_target:
+        voice_target = None
+    return {
+        "theme": theme,
+        "speech_enabled": speech_enabled,
+        "voice_target": voice_target,
+    }
+
+
+class GroqTranscriptionError(RuntimeError):
+    def __init__(self, status_code: int, message: str):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def _read_limited_json(handler: BaseHTTPRequestHandler, limit: int) -> dict[str, Any]:
+    try:
+        length = int(handler.headers.get("Content-Length") or 0)
+    except ValueError as exc:
+        raise ValueError("invalid Content-Length") from exc
+    if length <= 0:
+        raise ValueError("empty request body")
+    if length > limit:
+        handler.close_connection = True
+        raise OverflowError("request body exceeds the size limit")
+    raw = handler.rfile.read(length)
+    if len(raw) != length:
+        raise ValueError("incomplete request body")
+    data = json.loads(raw.decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("request body must be a JSON object")
+    return data
+
+
+def _groq_transcribe(audio: bytes, mime_type: str) -> str:
+    mime = mime_type.split(";", 1)[0].strip().lower()
+    extension_by_mime = {
+        "audio/webm": "webm",
+        "audio/ogg": "ogg",
+        "audio/mp4": "m4a",
+        "audio/wav": "wav",
+        "audio/x-wav": "wav",
+        "audio/mpeg": "mp3",
+    }
+    extension = extension_by_mime.get(mime)
+    if not extension:
+        raise ValueError("unsupported audio type")
+
+    boundary = "----ostis-groq-" + uuid.uuid4().hex
+    chunks: list[bytes] = []
+    fields = {
+        "model": GROQ_TRANSCRIPTION_MODEL,
+        "language": "ru",
+        "response_format": "json",
+        "temperature": "0",
+    }
+    for name, value in fields.items():
+        chunks.extend([
+            ("--" + boundary + "\r\n").encode("ascii"),
+            ('Content-Disposition: form-data; name="' + name + '"\r\n\r\n').encode("ascii"),
+            value.encode("utf-8"),
+            b"\r\n",
+        ])
+    chunks.extend([
+        ("--" + boundary + "\r\n").encode("ascii"),
+        ('Content-Disposition: form-data; name="file"; filename="voice-command.' + extension + '"\r\n').encode("ascii"),
+        ("Content-Type: " + mime + "\r\n\r\n").encode("ascii"),
+        audio,
+        b"\r\n",
+        ("--" + boundary + "--\r\n").encode("ascii"),
+    ])
+    request = urllib.request.Request(
+        GROQ_TRANSCRIPTION_URL,
+        data=b"".join(chunks),
+        headers={
+            "Authorization": "Bearer " + GROQ_API_KEY,
+            "Content-Type": "multipart/form-data; boundary=" + boundary,
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=45) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        raise GroqTranscriptionError(exc.code, body) from exc
+    except urllib.error.URLError as exc:
+        raise GroqTranscriptionError(502, str(exc)) from exc
+    text = result.get("text") if isinstance(result, dict) else None
+    if not isinstance(text, str):
+        raise GroqTranscriptionError(502, "unexpected transcription response")
+    return text.strip()
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "ModuleA/1.0"
+
+    def log_message(self, fmt, *args):
+        print("[http]", self.address_string(), fmt % args, flush=True)
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        path = parsed.path
+
+        if path in ("/", "/index.html"):
+            self._serve_file(STATIC / "index.html", "text/html; charset=utf-8")
+            return
+        if path == "/events.html":
+            self._serve_file(STATIC / "events.html", "text/html; charset=utf-8")
+            return
+        if path == "/app.js":
+            self._serve_file(STATIC / "app.js", "application/javascript; charset=utf-8")
+            return
+        if path == "/style.css":
+            self._serve_file(STATIC / "style.css", "text/css; charset=utf-8")
+            return
+
+        if path == "/api/health":
+            _json_response(
+                self,
+                200,
+                {
+                    "ok": _ready,
+                    "sc": _sc_ok,
+                    "sc_c": _sc_c_ok,
+                    "use_sc": USE_SC,
+                    "use_sc_c": USE_SC_C,
+                },
+            )
+            return
+
+        if path == "/api/events":
+            qs = parse_qs(parsed.query)
+            user_id = (qs.get("user_id") or ["anonymous"])[0]
+            limit = int((qs.get("limit") or ["50"])[0])
+
+            async def load():
+                if _module_a is None:
+                    return []
+                return await _module_a.get_events(user_id, limit=limit)
+
+            events = _run(load())
+            _json_response(
+                self,
+                200,
+                {
+                    "events": [
+                        {
+                            "event_id": e.event_id,
+                            "user_id": e.user_id,
+                            "session_id": e.session_id,
+                            "interface_id": e.interface_id,
+                            "component_id": e.component_id,
+                            "event_type": e.event_type.value if hasattr(e.event_type, "value") else e.event_type,
+                            "timestamp": e.timestamp,
+                            "property": e.property,
+                            "old_value": e.old_value,
+                            "new_value": e.new_value,
+                            "action_id": e.action_id,
+                        }
+                        for e in events
+                    ]
+                },
+            )
+            return
+
+        if path == "/api/model":
+            qs = parse_qs(parsed.query)
+            user_id = (qs.get("user_id") or ["anonymous"])[0]
+
+            async def load_model():
+                if _module_a is None:
+                    return None
+                return await _module_a.get_user_model(user_id)
+
+            model = _run(load_model())
+            if model is None:
+                _json_response(self, 404, {"error": "no model"})
+                return
+            _json_response(self, 200, asdict(model))
+            return
+
+        if path == "/api/runtime/commands":
+            qs = parse_qs(parsed.query)
+            user_id = (qs.get("user_id") or ["anonymous"])[0]
+            session_id = (qs.get("session_id") or [""])[0]
+            if _browser is None:
+                _json_response(self, 503, {"error": "not ready"})
+                return
+            _json_response(self, 200, {"commands": _browser.commands(user_id, session_id)})
+            return
+
+        if path == "/api/packages":
+            _json_response(self, 200, {"packages": _packages[-20:]})
+            return
+
+        if path.startswith("/api/editor/accessibility"):
+            qs = parse_qs(parsed.query)
+            user_id = (qs.get("user_id") or ["anonymous"])[0]
+            try:
+                state = _editor_accessibility_state(user_id)
+            except Exception as exc:
+                _json_response(self, 503, {"error": str(exc)})
+                return
+            _json_response(self, 200, state)
+            return
+
+        _json_response(self, 404, {"error": "not found"})
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        path = parsed.path
+
+        if path == "/api/runtime/ack":
+            data = _read_json(self)
+            token = data.get("token")
+            success = bool(data.get("success", True))
+            if _browser is None:
+                _json_response(self, 503, {"error": "not ready"})
+                return
+            _browser.acknowledge(token, success)
+            _json_response(self, 200, {"ok": True})
+            return
+
+        if path == "/api/voice/transcribe":
+            if not GROQ_API_KEY:
+                _json_response(self, 503, {"error": "GROQ_API_KEY not configured"})
+                return
+            try:
+                data = _read_limited_json(self, MAX_GROQ_REQUEST_BYTES)
+            except OverflowError:
+                _json_response(self, 413, {"error": "payload too large"})
+                return
+            except Exception as exc:
+                _json_response(self, 400, {"error": str(exc)})
+                return
+            audio_b64 = data.get("audio_base64") or data.get("audio")
+            mime_type = data.get("mime_type") or "audio/webm"
+            if not isinstance(audio_b64, str) or not audio_b64:
+                _json_response(self, 400, {"error": "audio_base64 required"})
+                return
+            try:
+                audio = base64.b64decode(audio_b64, validate=True)
+            except (binascii.Error, ValueError):
+                _json_response(self, 400, {"error": "invalid base64 audio"})
+                return
+            if len(audio) > MAX_GROQ_AUDIO_BYTES:
+                _json_response(self, 413, {"error": "audio too large"})
+                return
+            try:
+                text = _groq_transcribe(audio, mime_type)
+            except GroqTranscriptionError as exc:
+                _json_response(self, exc.status_code, {"error": str(exc)})
+                return
+            except Exception as exc:
+                _json_response(self, 502, {"error": str(exc)})
+                return
+            _json_response(self, 200, {"text": text})
+            return
+
+        if path in ("/api/event", "/api/editor/interaction"):
+            data = _read_json(self)
+            try:
+                et = data.get("event_type") or data.get("type") or "click"
+                if isinstance(et, str):
+                    try:
+                        event_type = EventType(et)
+                    except ValueError:
+                        event_type = EventType.CLICK
+                else:
+                    event_type = EventType.CLICK
+                event = InteractionEvent(
+                    event_id=data.get("event_id") or uuid.uuid4().hex,
+                    user_id=data.get("user_id") or "anonymous",
+                    session_id=data.get("session_id") or "default",
+                    interface_id=data.get("interface_id") or "",
+                    component_id=data.get("component_id"),
+                    event_type=event_type,
+                    timestamp=data.get("timestamp") or _now(),
+                    property=data.get("property"),
+                    old_value=data.get("old_value"),
+                    new_value=data.get("new_value"),
+                    action_id=data.get("action_id"),
+                )
+            except Exception as exc:
+                _json_response(self, 400, {"error": f"invalid event: {exc}"})
+                return
+
+            if not event.interface_id:
+                _json_response(self, 400, {"error": "interface_id_required"})
+                return
+            try:
+                _run(_ensure_interface(event.interface_id))
+            except (ValueError, KeyError) as exc:
+                _json_response(self, 404, {"error": str(exc)})
+                return
+            except Exception as exc:
+                _json_response(self, 502, {"error": str(exc)})
+                return
+
+            async def handle():
+                await _submit_event_to_adaptation(event)
+                m = await _module_a.get_user_model(event.user_id)
+                return m
+
+            try:
+                model = _run(handle())
+            except Exception as exc:
+                _json_response(self, 500, {"error": str(exc)})
+                return
+            assert _module_c is not None
+            try:
+                ui_state = display_state(
+                    _run(_module_c.state(event.interface_id, event.user_id, event.session_id))[1]
+                )
+            except Exception:
+                ui_state = {}
+            _json_response(
+                self,
+                200,
+                {
+                    "ok": True,
+                    "ui": ui_state,
+                    "packages": _packages[-5:],
+                    "model": {
+                        "version": model.model_version if model else None,
+                        "events": model.counters.total_events if model else 0,
+                        "error_rate": model.observation.recent_error_rate if model else 0,
+                        "is_cold_start": model.is_cold_start if model else True,
+                        "completeness": model.completeness if model else 0,
+                    },
+                },
+            )
+            return
+
+        _json_response(self, 404, {"error": "not found"})
+
+    def _serve_file(self, path: Path, content_type: str) -> None:
+        if not path.is_file():
+            _json_response(self, 404, {"error": "not found"})
+            return
+        data = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+def main() -> None:
+    _start_async_loop()
+    server = ThreadingHTTPServer((HOST, PORT), Handler)
+    display_host = "127.0.0.1" if HOST in ("0.0.0.0", "::") else HOST
+    print(f"[http] http://{display_host}:{PORT}/")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n[http] stop")
+
+
+if __name__ == "__main__":
+    main()
