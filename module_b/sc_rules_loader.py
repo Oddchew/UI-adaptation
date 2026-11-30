@@ -91,7 +91,7 @@ def _parse_jsonish(value: Any) -> Any:
         return s
 
 
-def rule_dict_from_sc_payload(data: dict[str, Any]) -> Optional[AdaptationRule]::
+def rule_dict_from_sc_payload(data: dict[str, Any]) -> Optional[AdaptationRule]:
     """Собрать AdaptationRule из плоского словаря (JSON-маркер или ручной разбор)."""
     try:
         rid = str(data.get("id") or data.get("rule_id") or "").strip()

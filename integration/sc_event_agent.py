@@ -1,7 +1,15 @@
-"""Poll SC-memory for pending UI events and dispatch them to Module A.
+"""Агент-триггер событий UI (мост SC → Module A → B → C).
 
-The event graph and queue live in sc-memory. This small agent is the bridge from
-the knowledge-base trigger queue into the existing A -> B -> C pipeline.
+Очередь ожидающих событий и граф InteractionEvent живут в sc-памяти
+(см. sc/user_model_and_events.scs, sc/adaptation_rules.scs).
+
+Роль агента в терминах OSTIS:
+  - наблюдает concept_event_trigger_queue / pending events;
+  - при появлении события передаёт его в Module A;
+  - после обработки выставляет nrel_event_processing_status = processed|failed.
+
+Правила адаптации формализованы в SC (concept_adaptation_rule) и/или JSON;
+Module B интерпретирует их после формирования PackageAtoB.
 """
 
 from __future__ import annotations
