@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Журнал событий БЗ</title>
+  <style>
+    :root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; }
+    body { max-width: 1120px; margin: 32px auto; padding: 0 18px; }
+    header, form, nav { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    header { justify-content: space-between; margin-bottom: 20px; }
+    a { color: #176b4b; }
+    input, button { font: inherit; padding: 8px 10px; }
+    input { width: 210px; }
+    .meta { opacity: .7; margin: 14px 0; }
+    .table-wrap { overflow-x: auto; border: 1px solid #8885; border-radius: 9px; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; }
+    th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid #8883; }
+    th { position: sticky; top: 0; background: Canvas; }
+    td code { overflow-wrap: anywhere; }
+    #status { min-height: 1.5em; }
+    .empty { padding: 24px; opacity: .7; text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>События, прочитанные из базы знаний</h1><div>Источник: SC-память адаптационного сервиса</div></div>
+    <nav aria-label="Другие экраны">
+      <a href="http://localhost:5173" title="Редактор и предпросмотр курса">К редактору курса · :5173</a>
+      <a href="/?interface_id=python_education_interface&amp;user_id=student_demo_replay" title="Тестовый рендерер адаптации">SC Runtime · :8765</a>
+      <a href="http://localhost:8002" title="Визуальный просмотр графа базы знаний">Граф БЗ · SC Web :8002</a>
+    </nav>
+  </header>
+  <form id="filters">
+    <label>Пользователь <input id="user" value="student_demo_replay" required></label>
+    <label>Интерфейс <input id="interface" value="python_education_interface"></label>
+    <button type="submit">Обновить</button>
+  </form>
+  <p id="status" class="meta" aria-live="polite">Загружаю SC-события…</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Время</th><th>Тип</th><th>Действие</th><th>Элемент</th><th>Детали</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="5" class="empty">Событий пока нет</td></tr></tbody>
+    </table>
+  </div>
+  <script>
+    const query = new URLSearchParams(location.search);
+    const user = document.getElementById('user');
+    const iface = document.getElementById('interface');
+    const rows = document.getElementById('rows');
+    const status = document.getElementById('status');
+    user.value = query.get('user_id') || user.value;
+    iface.value = query.get('interface_id') || iface.value;
+
+    function cell(row, value) {
+      const td = document.createElement('td');
+      td.textContent = value == null || value === '' ? '—' : String(value);
+      row.append(td);
+    }
+
+    async function refresh() {
+      const params = new URLSearchParams({ user_id: user.value, limit: '200' });
+      if (iface.value) params.set('interface_id', iface.value);
+      const response = await fetch('/api/events?' + params);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      rows.replaceChildren();
+      const events = [...data.events].reverse();
+      for (const event of events) {
+        const tr = document.createElement('tr');
+        cell(tr, event.timestamp);
+        cell(tr, event.event_type);
+        cell(tr, event.action_id);
+        cell(tr, event.element_id);
+        cell(tr, event.message || event.error_code || event.help_type);
+        rows.append(tr);
+      }
+      if (!events.length) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 5;
+        td.className = 'empty';
+        td.textContent = 'В БЗ пока нет событий для этих фильтров';
+        tr.append(td);
+        rows.append(tr);
+      }
+      status.textContent = `Прочитано из SC: ${data.count} событий · пользователь ${data.user_id}`;
+    }
+
+    document.getElementById('filters').addEventListener('submit', async event => {
+      event.preventDefault();
+      const params = new URLSearchParams({ user_id: user.value });
+      if (iface.value) params.set('interface_id', iface.value);
+      history.replaceState(null, '', '/events?' + params);
+      try { await refresh(); } catch (error) { status.textContent = error.message; }
+    });
+    refresh().catch(error => { status.textContent = error.message; });
+    setInterval(() => refresh().catch(error => { status.textContent = error.message; }), 3000);
+  </script>
+</body>
+</html>

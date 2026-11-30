@@ -1,0 +1,303 @@
+.editor-accessibility-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: #172033;
+  background: #f5f7fb;
+}
+
+.editor-accessibility-root > .editor {
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
+.editor-accessibility-bar {
+  position: relative;
+  z-index: 50;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  min-height: 50px;
+  padding: 8px 14px;
+  color: #172033;
+  background: #ffffff;
+  border-bottom: 1px solid #d9deea;
+  font: 13px/1.35 system-ui, sans-serif;
+}
+
+.editor-accessibility-bar__control,
+.editor-accessibility-bar__toggle,
+.editor-accessibility-bar__search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-accessibility-bar__search {
+  margin: 0;
+}
+
+.editor-accessibility-bar select,
+.editor-accessibility-bar input,
+.editor-accessibility-bar button {
+  min-height: 32px;
+  padding: 5px 9px;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #c8cfdd;
+  border-radius: 5px;
+  font: inherit;
+}
+
+.editor-accessibility-bar__toggle input {
+  width: 16px;
+  min-height: 16px;
+  margin: 0;
+}
+
+.editor-accessibility-bar button {
+  cursor: pointer;
+}
+
+.editor-accessibility-bar button:disabled,
+.editor-accessibility-bar select:disabled,
+.editor-accessibility-bar input:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
+.editor-accessibility-bar__search input {
+  width: 190px;
+}
+
+.editor-accessibility-bar__status {
+  margin-left: auto;
+  color: #526078;
+  font-size: 12px;
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] {
+  --dark-bg: #0b1422;
+  --dark-panel: #142238;
+  --dark-panel-raised: #192a42;
+  --dark-surface: #1e304a;
+  --dark-control: #253a58;
+  --dark-control-hover: #304a6d;
+  --dark-border: #354b69;
+  --dark-text: #dce6f2;
+  --dark-muted: #a4b3c8;
+  color-scheme: dark;
+  color: var(--dark-text);
+  background: var(--dark-bg);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor-accessibility-bar {
+  color: var(--dark-text);
+  background: #101d31;
+  border-color: var(--dark-border);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor-accessibility-bar select,
+.editor-accessibility-root[data-editor-theme="dark"] .editor-accessibility-bar input,
+.editor-accessibility-root[data-editor-theme="dark"] .editor-accessibility-bar button {
+  color: var(--dark-text);
+  background: var(--dark-control);
+  border-color: var(--dark-border);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor-accessibility-bar button:hover:not(:disabled) {
+  background: var(--dark-control-hover);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor-accessibility-bar__status {
+  color: var(--dark-muted);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor,
+.editor-accessibility-root[data-editor-theme="dark"] .editor-body,
+.editor-accessibility-root[data-editor-theme="dark"] .editor-col,
+.editor-accessibility-root[data-editor-theme="dark"] .left-panel,
+.editor-accessibility-root[data-editor-theme="dark"] .editor-stack-panel,
+.editor-accessibility-root[data-editor-theme="dark"] .editor-toolbar,
+.editor-accessibility-root[data-editor-theme="dark"] .editor-empty,
+.editor-accessibility-root[data-editor-theme="dark"] .panel-body,
+.editor-accessibility-root[data-editor-theme="dark"] .toolbar-popover,
+.editor-accessibility-root[data-editor-theme="dark"] .scenario-dock,
+.editor-accessibility-root[data-editor-theme="dark"] .scenario-panel {
+  color: var(--dark-text);
+  background-color: var(--dark-panel);
+  border-color: var(--dark-border);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor-toolbar,
+.editor-accessibility-root[data-editor-theme="dark"] .panel-head,
+.editor-accessibility-root[data-editor-theme="dark"] .editor-stack-panel__head {
+  background-color: #172943;
+  border-color: var(--dark-border);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor-col--canvas {
+  background-color: #101a2a;
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .work-area {
+  color: var(--dark-text);
+  background-color: #0e1929;
+  border-color: var(--dark-border);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .work-area__world {
+  background:
+    linear-gradient(#283b58 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(90deg, #283b58 1px, transparent 1px) 0 0 / 16px 16px,
+    #15243a;
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .work-area__world--plain {
+  background: #15243a;
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor button,
+.editor-accessibility-root[data-editor-theme="dark"] .editor input,
+.editor-accessibility-root[data-editor-theme="dark"] .editor select,
+.editor-accessibility-root[data-editor-theme="dark"] .editor textarea,
+.editor-accessibility-root[data-editor-theme="dark"] .editor-toolbar button,
+.editor-accessibility-root[data-editor-theme="dark"] .editor-toolbar input,
+.editor-accessibility-root[data-editor-theme="dark"] .editor-toolbar select {
+  color: var(--dark-text);
+  background-color: var(--dark-control);
+  border-color: var(--dark-border);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor button:hover:not(:disabled),
+.editor-accessibility-root[data-editor-theme="dark"] .editor-toolbar button:hover:not(:disabled),
+.editor-accessibility-root[data-editor-theme="dark"] .editor .tree-row:hover,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .diff-item__main:hover {
+  background-color: var(--dark-control-hover);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor .tree-row {
+  color: var(--dark-text);
+  background-color: transparent;
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor .tree-row--selected,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .diff-item__main--selected {
+  color: #eef5ff;
+  background-color: #28466d;
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor .library-search,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .toolbar-popover__field select,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .zoom-controls__btn,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .zoom-controls__value,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .prop-field input,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .prop-field select,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .prop-target-select,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .prop-links button,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .prop-actions button,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .diff-item__main,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .chat-meta__cancel,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .chat-suggest,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .chat-send,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .chat-compose textarea,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .scenario-panel__actions button {
+  color: var(--dark-text);
+  background-color: var(--dark-surface);
+  border-color: var(--dark-border);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor .editor-toolbar__iface,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .prop-field__head > span:first-child,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .prop-empty,
+.editor-accessibility-root[data-editor-theme="dark"] .editor [class*="muted"],
+.editor-accessibility-root[data-editor-theme="dark"] .editor [class*="hint"],
+.editor-accessibility-root[data-editor-theme="dark"] .editor label,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .editor-toolbar__status {
+  color: var(--dark-muted);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor .prop-block {
+  border-color: var(--dark-border);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor .prop-field input[readonly],
+.editor-accessibility-root[data-editor-theme="dark"] .editor .prop-target-select:disabled,
+.editor-accessibility-root[data-editor-theme="dark"] .editor button:disabled,
+.editor-accessibility-root[data-editor-theme="dark"] .editor input:disabled,
+.editor-accessibility-root[data-editor-theme="dark"] .editor select:disabled {
+  color: #8496b0;
+  background-color: #1a2a40;
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor .chat-bubble,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .chat-sources__item {
+  color: var(--dark-text);
+  background-color: var(--dark-panel-raised);
+  border-color: var(--dark-border);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor .chat-msg--user .chat-bubble {
+  background-color: #223b5b;
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor .chat-bubble--muted {
+  background-color: #1c2c43;
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor .chat-bubble--error {
+  color: #ffd9dc;
+  background-color: #492b3a;
+  border-color: #774254;
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor .canvas-handle,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .canvas-item__badge {
+  color: var(--dark-text);
+  background-color: #263955;
+  border-color: #879bb7;
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor .canvas-item {
+  color: #e3edf9 !important;
+  background-color: #203149 !important;
+  background-image: linear-gradient(145deg, #2a405e, #1a293e) !important;
+  border-color: #647b99 !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 5%), 0 5px 16px rgb(0 0 0 / 16%);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor .editor-body--locked > .editor-col--canvas::after,
+.editor-accessibility-root[data-editor-theme="dark"] .editor .editor-body--busy > .editor-col--canvas::after {
+  color: var(--dark-text);
+  background-color: rgb(6 14 26 / 72%);
+}
+
+.editor-accessibility-root[data-editor-theme="dark"] .editor [role="dialog"],
+.editor-accessibility-root[data-editor-theme="dark"] .editor .scenario-modal {
+  color: var(--dark-text);
+  background-color: var(--dark-panel-raised);
+  border-color: var(--dark-border);
+}
+
+.editor-voice-highlight {
+  position: relative !important;
+  z-index: 60 !important;
+  outline: 3px solid #f2a900 !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 6px rgb(242 169 0 / 24%) !important;
+  scroll-margin: 70px;
+}
+
+@media (max-width: 900px) {
+  .editor-accessibility-bar__status {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}

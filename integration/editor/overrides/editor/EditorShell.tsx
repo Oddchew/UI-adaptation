@@ -1,0 +1,505 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEditorSession } from '../model/useEditorSession'
+import { useEditorAccessibility } from '../accessibility/EditorAccessibilityProvider'
+import { labelOfType } from '../model/catalog'
+import type { UiComponent } from '../model/types'
+import { ChatPanel } from './ChatPanel'
+import { ContainsTreePanel } from './ContainsTreePanel'
+import { DiffPanel } from './DiffPanel'
+import { LibraryPanel } from './LibraryPanel'
+import { PropertiesPanel } from './PropertiesPanel'
+import { Toolbar } from './Toolbar'
+import { WorkArea } from './WorkArea'
+import './editor.css'
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false
+  }
+  const tag = target.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+    return true
+  }
+  return target.isContentEditable
+}
+
+type VoiceTarget = {
+  interface_id: string
+  target_id: string
+  scope: 'canvas' | 'tree' | 'chrome'
+  label: string
+}
+
+function normalizeVoiceText(value: string): string {
+  return value
+    .toLocaleLowerCase('ru-RU')
+    .replace(/ё/g, 'е')
+    .replace(/[.,!?;:"'«»()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function componentSearchTerms(phrase: string): string[] {
+  const ignored = new Set([
+    'покажи', 'покажите', 'найди', 'найдите', 'открой', 'откройте',
+    'мне', 'пожалуйста', 'элемент', 'компонент', 'кнопку', 'кнопка',
+    'кнопки', 'панель', 'интерфейс', 'холсте', 'холст', 'рабочую',
+    'область', 'главном', 'экране', 'основном', 'окне', 'слева',
+    'левой', 'боковой', 'дереве', 'списке', 'структуре', 'в', 'на',
+    'по', 'из', 'для', 'модель', 'редакторе',
+  ])
+  return normalizeVoiceText(phrase)
+    .split(' ')
+    .filter((token) => token.length > 1 && !ignored.has(token))
+}
+
+function findVoiceComponent(phrase: string, components: UiComponent[]): UiComponent | null {
+  const terms = componentSearchTerms(phrase)
+  if (terms.length === 0) return null
+  const query = terms.join(' ')
+  let best: UiComponent | null = null
+  let bestScore = 0
+
+  for (const component of components) {
+    const name = normalizeVoiceText(component.props.name || '')
+    const text = normalizeVoiceText(component.props.text_value || '')
+    const type = normalizeVoiceText(labelOfType(component.typeId))
+    const searchable = normalizeVoiceText([name, text, type].join(' '))
+    let score = 0
+    if (name === query || text === query) score += 100
+    if (name.includes(query) || text.includes(query)) score += 60
+    for (const term of terms) {
+      if (searchable.split(' ').some((candidate) =>
+        candidate.includes(term) || (Math.min(candidate.length, term.length) >= 4 &&
+          candidate.slice(0, Math.min(5, candidate.length, term.length)) ===
+          term.slice(0, Math.min(5, candidate.length, term.length))))) {
+        score += 10
+      }
+    }
+    if (score > bestScore) {
+      best = component
+      bestScore = score
+    }
+  }
+  return bestScore >= 10 ? best : null
+}
+
+function findChromeTarget(phrase: string): { id: string; label: string } | null {
+  const text = normalizeVoiceText(phrase)
+  const targets = [
+    { id: 'toolbar', label: 'Панель инструментов', words: ['панель инструментов', 'инструменты редактора'] },
+    { id: 'left', label: 'Левая панель', words: ['левая панель', 'панель слева', 'дерево компонентов', 'структура компонентов'] },
+    { id: 'canvas', label: 'Рабочая область редактора', words: ['рабочая область', 'рабочую область', 'холст', 'главный экран', 'основное окно'] },
+    { id: 'side', label: 'Правая панель', words: ['правая панель', 'панель справа', 'панель изменений', 'ассистент', 'чат'] },
+  ]
+  for (const target of targets) {
+    if (target.words.some((word) => text.includes(normalizeVoiceText(word)))) {
+      return { id: target.id, label: target.label }
+    }
+  }
+  return null
+}
+
+function highlightElement(element: HTMLElement): void {
+  element.classList.add('editor-voice-highlight')
+  window.setTimeout(() => element.classList.remove('editor-voice-highlight'), 2400)
+}
+
+export function EditorShell() {
+  const session = useEditorSession()
+  const accessibility = useEditorAccessibility()
+  const appliedVoiceTargetRef = useRef('')
+  const [toolbarDialogOpen, setToolbarDialogOpen] = useState(false)
+  const {
+    undo,
+    redo,
+    deleteSelected,
+    nudgeSelected,
+    copySelected,
+    cutSelected,
+    pasteFromClipboard,
+    duplicateSelected,
+    selectAll,
+    clearSelection,
+    save,
+    canSave,
+    canExportCurrent,
+    exportInterfaces,
+    hasActiveInterface,
+    scBusy,
+  } = session
+  const bodyLocked = scBusy || toolbarDialogOpen
+
+  const applyVoiceTarget = useCallback((target: VoiceTarget, announce = true) => {
+    if (target.scope === 'chrome') {
+      const selectors: Record<string, string> = {
+        toolbar: '.editor-toolbar',
+        left: '.editor-col--left',
+        canvas: '.editor-col--canvas',
+        side: '.editor-col--side',
+      }
+      const element = document.querySelector<HTMLElement>(selectors[target.target_id] || '')
+      if (!element) {
+        accessibility.setStatus('Эта область сейчас не отображается')
+        return
+      }
+      element.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+      highlightElement(element)
+      accessibility.setStatus('Показана область: ' + target.label)
+      if (announce) accessibility.announce('Показана область: ' + target.label)
+      return
+    }
+
+    if (target.interface_id !== session.activeInterfaceId) {
+      accessibility.setStatus('Цель относится к другому интерфейсу редактора')
+      return
+    }
+    const component = session.model.components.find((item) => item.id === target.target_id)
+    if (!component) {
+      accessibility.setStatus('Элемент больше не найден в текущей модели')
+      return
+    }
+
+    session.select(component.id)
+    window.requestAnimationFrame(() => {
+      const selector = target.scope === 'tree' ? '[data-contains-id]' : '.canvas-item-wrap[data-id]'
+      const element = Array.from(document.querySelectorAll<HTMLElement>(selector))
+        .find((item) => item.dataset[target.scope === 'tree' ? 'containsId' : 'id'] === component.id)
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
+        highlightElement(element)
+      } else if (target.scope === 'tree') {
+        const canvasItem = Array.from(document.querySelectorAll<HTMLElement>('.canvas-item-wrap[data-id]'))
+          .find((item) => item.dataset.id === component.id)
+        canvasItem?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
+        if (canvasItem) highlightElement(canvasItem)
+      }
+    })
+
+    const label = component.props.name || component.props.text_value || labelOfType(component.typeId)
+    accessibility.setStatus('Найден элемент: ' + label)
+    if (announce) accessibility.announce('Найден элемент: ' + label)
+  }, [
+    accessibility.announce,
+    accessibility.setStatus,
+    session.activeInterfaceId,
+    session.model.components,
+    session.select,
+  ])
+
+  useEffect(() => {
+    const serialized = accessibility.state.voiceTarget
+    if (!serialized) {
+      appliedVoiceTargetRef.current = ''
+      return
+    }
+    if (serialized === appliedVoiceTargetRef.current) return
+    try {
+      const target = JSON.parse(serialized) as VoiceTarget
+      if (target.scope !== 'chrome' && target.interface_id !== session.activeInterfaceId) return
+      appliedVoiceTargetRef.current = serialized
+      applyVoiceTarget(target, false)
+    } catch {
+      accessibility.setStatus('Сохранённая цель интерфейса повреждена')
+    }
+  }, [
+    accessibility.state.voiceTarget,
+    accessibility.setStatus,
+    applyVoiceTarget,
+    session.activeInterfaceId,
+  ])
+
+  useEffect(() => {
+    const onVoiceSearch = (event: Event) => {
+      const detail = (event as CustomEvent<{ phrase?: string }>).detail
+      const phrase = detail?.phrase?.trim()
+      if (!phrase) return
+      if (!session.activeInterfaceId) {
+        accessibility.setStatus('Сначала выберите интерфейс в редакторе')
+        return
+      }
+
+      const component = findVoiceComponent(phrase, session.model.components)
+      const chrome = component ? null : findChromeTarget(phrase)
+      if (!component && !chrome) {
+        accessibility.setStatus('Не нашёл такой элемент. Уточните его имя или панель.')
+        accessibility.announce('Не нашёл такой элемент')
+        return
+      }
+
+      const target: VoiceTarget = component
+        ? {
+            interface_id: session.activeInterfaceId,
+            target_id: component.id,
+            scope: /дерев|списк|структур|слева|боков/i.test(normalizeVoiceText(phrase)) ? 'tree' : 'canvas',
+            label: (component.props.name || component.props.text_value || labelOfType(component.typeId)).slice(0, 200),
+          }
+        : {
+            interface_id: session.activeInterfaceId,
+            target_id: chrome!.id,
+            scope: 'chrome',
+            label: chrome!.label,
+          }
+      const serialized = JSON.stringify(target)
+      void accessibility.savePreference('voice_target', serialized)
+        .then(() => {
+          appliedVoiceTargetRef.current = serialized
+          applyVoiceTarget(target)
+        })
+        .catch(() => undefined)
+    }
+    window.addEventListener('editor:voice-search', onVoiceSearch)
+    return () => window.removeEventListener('editor:voice-search', onVoiceSearch)
+  }, [
+    accessibility.announce,
+    accessibility.savePreference,
+    accessibility.setStatus,
+    applyVoiceTarget,
+    session.activeInterfaceId,
+    session.model.components,
+  ])
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (isTypingTarget(e.target)) {
+        return
+      }
+      if (!hasActiveInterface || bodyLocked) {
+        return
+      }
+
+      const mod = e.ctrlKey || e.metaKey
+
+      if (mod && e.shiftKey && e.code === 'KeyS') {
+        e.preventDefault()
+        if (canExportCurrent) {
+          void exportInterfaces('current', 'scs')
+        }
+        return
+      }
+
+      if (mod && e.code === 'KeyZ' && e.shiftKey) {
+        e.preventDefault()
+        redo()
+        return
+      }
+
+      if (mod && e.code === 'KeyY') {
+        e.preventDefault()
+        redo()
+        return
+      }
+
+      if (mod && e.code === 'KeyZ') {
+        e.preventDefault()
+        undo()
+        return
+      }
+
+      if (mod && e.code === 'KeyS') {
+        e.preventDefault()
+        if (canSave) {
+          void save()
+        }
+        return
+      }
+
+      if (mod && e.code === 'KeyA') {
+        e.preventDefault()
+        selectAll()
+        return
+      }
+
+      if (mod && e.code === 'KeyD') {
+        e.preventDefault()
+        duplicateSelected()
+        return
+      }
+
+      if (mod && e.code === 'KeyX') {
+        e.preventDefault()
+        cutSelected()
+        return
+      }
+
+      if (mod && e.code === 'KeyC') {
+        e.preventDefault()
+        copySelected()
+        return
+      }
+
+      if (mod && e.code === 'KeyV') {
+        e.preventDefault()
+        pasteFromClipboard()
+        return
+      }
+
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        clearSelection()
+        return
+      }
+
+      if (e.key === 'Delete') {
+        e.preventDefault()
+        deleteSelected()
+        return
+      }
+
+      if (
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown'
+      ) {
+        e.preventDefault()
+        if (e.key === 'ArrowLeft') nudgeSelected(-1, 0)
+        if (e.key === 'ArrowRight') nudgeSelected(1, 0)
+        if (e.key === 'ArrowUp') nudgeSelected(0, -1)
+        if (e.key === 'ArrowDown') nudgeSelected(0, 1)
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [
+    hasActiveInterface,
+    bodyLocked,
+    undo,
+    redo,
+    deleteSelected,
+    nudgeSelected,
+    copySelected,
+    cutSelected,
+    pasteFromClipboard,
+    duplicateSelected,
+    selectAll,
+    clearSelection,
+    save,
+    canSave,
+    canExportCurrent,
+    exportInterfaces,
+  ])
+
+  return (
+    <div className="editor">
+      <Toolbar
+        interfaces={session.interfaces}
+        activeInterfaceId={session.activeInterfaceId}
+        activeInterfaceTitle={session.model.title}
+        canUndo={session.canUndo}
+        canRedo={session.canRedo}
+        canSave={session.canSave}
+        canCreate={session.canCreate}
+        canRename={session.canRename}
+        canDuplicate={session.canDuplicate}
+        canDelete={session.canDelete}
+        canExport={session.canExport}
+        canExportCurrent={session.canExportCurrent}
+        canExportAll={session.canExportAll}
+        canSelect={session.canSelect}
+        canCopy={session.canCopy}
+        canPaste={session.canPaste}
+        scConnected={session.scConnected}
+        scBusy={session.scBusy}
+        scMessage={session.scMessage}
+        onSelectInterface={(id) => {
+          void session.selectInterface(id)
+        }}
+        onCreate={(title) => {
+          void session.createNew(title)
+        }}
+        onRename={(title) => {
+          void session.renameCurrent(title)
+        }}
+        onDuplicate={(title) => {
+          void session.duplicateCurrent(title)
+        }}
+        onDelete={() => {
+          void session.removeCurrent()
+        }}
+        onExport={(scope, format) => {
+          void session.exportInterfaces(scope, format)
+        }}
+        onSave={() => {
+          void session.save()
+        }}
+        onCopy={session.copySelected}
+        onPaste={session.pasteFromClipboard}
+        onUndo={session.undo}
+        onRedo={session.redo}
+        onReconnect={() => {
+          void session.reconnect()
+        }}
+        onDialogOpenChange={setToolbarDialogOpen}
+      />
+      {hasActiveInterface ? (
+        <div
+          className={[
+            'editor-body',
+            session.selected ? 'editor-body--with-props' : '',
+            toolbarDialogOpen ? 'editor-body--locked' : '',
+            scBusy ? 'editor-body--busy' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        >
+          <aside className="editor-col editor-col--left">
+            <LibraryPanel onPlaceType={session.placeType} />
+            <ContainsTreePanel
+              components={session.model.components}
+              links={session.model.links}
+              selectedIds={session.selectedIds}
+              onSelect={(id) => session.select(id)}
+            />
+          </aside>
+          <WorkArea
+            components={session.model.components}
+            links={session.model.links}
+            selectedIds={session.selectedIds}
+            revealId={session.revealId}
+            onRevealDone={session.clearReveal}
+            onSelect={session.select}
+            onSelectMany={session.selectMany}
+            onGeometryStart={session.pushCheckpoint}
+            onGeometryLive={(id, patch) => session.patchPropsLive(id, patch)}
+            onMoveLiveMany={(items) =>
+              session.patchPropsLiveMany(
+                items.map((item) => ({
+                  id: item.id,
+                  patch: { x: item.x, y: item.y },
+                })),
+              )
+            }
+          />
+          {session.selected ? (
+            <PropertiesPanel
+              selected={session.selected}
+              components={session.model.components}
+              links={session.model.links}
+              onPatch={session.patchProps}
+              onDelete={session.deleteSelected}
+              onMoveLayer={session.moveSelectedLayer}
+              canMoveUp={session.canMoveUp}
+              canMoveDown={session.canMoveDown}
+              onLinkTo={session.linkTo}
+              onDropLink={session.dropLink}
+            />
+          ) : null}
+          <aside className="editor-col editor-col--side">
+            <DiffPanel
+              changes={session.changes}
+              onSelect={(id) => session.select(id)}
+              onRevert={session.revertModelChange}
+            />
+            <ChatPanel />
+          </aside>
+        </div>
+      ) : (
+        <div className="editor-empty">
+          <p>Выберите существующий интерфейс или создайте новый</p>
+        </div>
+      )}
+    </div>
+  )
+}
