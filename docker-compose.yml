@@ -50,6 +50,8 @@ services:
       MODULE_A_USE_SC: "1"
       MODULE_C_USE_SC: "1"
       MODULE_C_ALLOW_SHARED_SESSION_MODEL: "1"
+      SC_REQUIRE: "1"
+      SC_CONNECT_RETRIES: "20"
       MODULE_C_DB: /data/module_c.sqlite3
       MODULE_C_TIMEOUT: "8"
     healthcheck:
