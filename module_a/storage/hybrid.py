@@ -18,20 +18,40 @@ class HybridStorage(IStorage):
         self,
         config: Optional[ModuleAConfig] = None,
         ws_url: str = "ws://127.0.0.1:8090/ws_json",
+        *,
+        soft_fail: bool = True,
     ) -> None:
         self._memory = InMemoryStorage(config)
-        self._sc = ScMemoryStorage(ws_url=ws_url, soft_fail=True)
+        # soft_fail=False: ошибки записи в SC не глотаются (режим Docker / require SC)
+        self._sc = ScMemoryStorage(ws_url=ws_url, soft_fail=soft_fail)
         self._sc_ready = False
 
-    async def connect_sc(self) -> bool:
-        try:
-            await self._sc.connect()
-            self._sc_ready = self._sc.is_connected()
-            return self._sc_ready
-        except Exception as e:
-            logger.warning("HybridStorage: sc connect failed: %s", e)
+    async def connect_sc(self, retries: int = 1, delay_s: float = 1.0) -> bool:
+        import asyncio
+
+        last_err: Optional[Exception] = None
+        attempts = max(1, retries)
+        for attempt in range(1, attempts + 1):
+            try:
+                await self._sc.connect()
+                self._sc_ready = self._sc.is_connected()
+                if self._sc_ready:
+                    return True
+                last_err = RuntimeError("is_connected() is False")
+            except Exception as e:
+                last_err = e
+                logger.warning(
+                    "HybridStorage: sc connect attempt %s/%s failed: %s",
+                    attempt,
+                    attempts,
+                    e,
+                )
             self._sc_ready = False
-            return False
+            if attempt < attempts:
+                await asyncio.sleep(delay_s)
+        if last_err is not None:
+            logger.warning("HybridStorage: sc connect failed: %s", last_err)
+        return False
 
     def is_sc_ready(self) -> bool:
         return self._sc_ready
