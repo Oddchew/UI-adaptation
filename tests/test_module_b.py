@@ -8,6 +8,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -158,6 +159,23 @@ async def run() -> None:
     assert_(
         r2.status == DecisionStatus.REJECTED and r2.reject_reason == RejectReason.NO_RULE_MATCHED,
         "anti-flicker",
+    )
+
+    b.reset_anti_flicker()
+    no_change_calls = []
+
+    async def already_satisfied(cmd):
+        no_change_calls.append(cmd)
+        return SimpleNamespace(status="rejected", failure_reason="no_change_required")
+
+    b.set_command_handler(already_satisfied)
+    first_no_change = await b.handle_package(make_pkg(errors=3, n_pad=1))
+    second_no_change = await b.handle_package(make_pkg(errors=3, n_pad=1))
+    assert_(first_no_change is not None, "no-change rule first command")
+    assert_(
+        second_no_change is None and len(no_change_calls) == 1,
+        f"no-change anti-flicker expected 1 command, got {len(no_change_calls)}; "
+        f"second_command={second_no_change is not None}",
     )
 
     b.reset_anti_flicker()

@@ -14,12 +14,23 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
+from module_b.models import CommandBtoC
 from .catalog import COMPONENT_TYPES, PROPERTY_TYPES, SC_NREL_FOR_LINK_KIND, component_allows_action_id
-from .model import component_by_id
+from .model import component_by_id, model_fingerprint
 
 
 class ScModelError(RuntimeError):
     pass
+
+
+class ScModelConflict(ScModelError):
+    """The live graph changed before C wrote anything; safe to reject and reconcile."""
+
+    no_mutation = True
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 class ScAmbiguousModel(ScModelError):
@@ -41,7 +52,8 @@ def _decode_value(key: str, raw: str) -> Any:
         try:
             number = float(raw)
             if not __import__('math').isfinite(number): raise ValueError()
-            return int(number) if number.is_integer() else number
+            # Preserve SC-link lexical precision: `1` is an integer, `1.0` a float.
+            return number if '.' in raw or 'e' in raw.lower() else int(number)
         except ValueError as exc:
             raise ScModelError(f'invalid numeric value for {key}') from exc
     return raw
@@ -302,7 +314,7 @@ class ScModelRuntime:
             return False
         return self.renderer.acknowledge(token, success)
 
-    async def activate(self, interface_id: str, model: dict, *, user_id=None, session_id=None) -> None:
+    async def _physical_interface_id(self, interface_id: str, user_id=None, session_id=None) -> str:
         physical_id = interface_id
         if session_id:
             if self.scope_resolver:
@@ -317,6 +329,26 @@ class ScModelRuntime:
                 parameters = inspect.signature(self.renderer.activate).parameters
                 if 'session_id' not in parameters or 'user_id' not in parameters:
                     raise ScModelError('renderer does not support session routing')
+        return physical_id
+
+    async def read_model(self, interface_id: str, *, user_id=None, session_id=None) -> dict:
+        """Read the authoritative graph for C, returning the logical interface ID."""
+        physical_id = await self._physical_interface_id(interface_id, user_id, session_id)
+        model = await self.model_adapter.read_model(physical_id)
+        model['id'] = interface_id
+        return model
+
+    async def activate(
+        self,
+        interface_id: str,
+        model: dict,
+        *,
+        user_id=None,
+        session_id=None,
+        command: CommandBtoC | None = None,
+        rollback: bool = False,
+    ) -> bool:
+        physical_id = await self._physical_interface_id(interface_id, user_id, session_id)
         debug = os.environ.get("UI_RUNTIME_DEBUG") == "1"
         started = time.monotonic()
         if debug:
@@ -343,24 +375,46 @@ class ScModelRuntime:
                     "components=", len(current.get("components", [])),
                     flush=True,
                 )
-            def links(snapshot):
-                return {(link['kind'], link['sourceId'], link['targetId']) for link in snapshot['links']}
-            if model['id'] != interface_id or current['title'] != model['title'] or links(current) != links(model):
-                raise ScModelError('SC model structure differs')
+            if model['id'] != interface_id or current['title'] != model['title']:
+                raise ScModelConflict('sc_graph_structure_changed')
+            if sorted(
+                (link['kind'], link['sourceId'], link['targetId']) for link in current['links']
+            ) != sorted(
+                (link['kind'], link['sourceId'], link['targetId']) for link in model['links']
+            ):
+                raise ScModelConflict('sc_graph_structure_changed')
             if {c['id'] for c in current['components']} != {c['id'] for c in model['components']}:
-                raise ScModelError('SC model components differ')
+                raise ScModelConflict('sc_graph_structure_changed')
             changes = []
             for existing in current['components']:
                 updated = component_by_id(model, existing['id'])
                 if updated is None or existing['typeId'] != updated['typeId'] or set(existing['props']) != set(updated['props']):
-                    raise ScModelError('SC model component differs')
+                    raise ScModelConflict('sc_graph_structure_changed')
                 for key, old in existing['props'].items():
                     new = updated['props'][key]
                     if old != new or type(old) is not type(new):
                         changes.append((existing['id'], key, old, new))
+            no_graph_change = not changes
+            if no_graph_change and self.renderer is None:
+                return False
+            if changes and command is not None and command.rule_id != 'restore':
+                if len(changes) != 1:
+                    raise ScModelConflict('sc_graph_structure_changed')
+                component_id, key, old, new = changes[0]
+                expected_old = command.new_value if rollback else command.old_value
+                expected_new = command.old_value if rollback else command.new_value
+                if (
+                    component_id != command.target_element_id
+                    or key != command.property
+                    or type(old) is not type(expected_old)
+                    or old != expected_old
+                    or type(new) is not type(expected_new)
+                    or new != expected_new
+                ):
+                    raise ScModelConflict('sc_graph_changed_since_validation')
             if len(changes) > 1:
-                raise ScModelError('SC runtime requires a single-property update')
-            rollback = None
+                raise ScModelConflict('sc_multiple_changes_not_supported')
+            rollback_change = None
             if changes:
                 component_id, key, old, new = changes[0]
                 request_id = f'sc-runtime:{physical_id}:{component_id}:{key}:{uuid.uuid4().hex}'
@@ -393,7 +447,11 @@ class ScModelRuntime:
                 if not result.ok and result.error not in (None, 'no_change_required'):
                     raise ScModelError(f'SC write failed: {result.error}')
                 if result.error != 'no_change_required':
-                    rollback = (component_id, key, old, new)
+                    rollback_change = (component_id, key, old, new)
+                verified = await self.model_adapter.read_model(physical_id)
+                verified['id'] = interface_id
+                if model_fingerprint(verified) != model_fingerprint(model):
+                    raise ScModelError('SC graph postcondition mismatch')
             if self.renderer is not None:
                 try:
                     if debug:
@@ -413,8 +471,8 @@ class ScModelRuntime:
                             flush=True,
                         )
                 except Exception as render_error:
-                    if rollback is not None:
-                        component_id, key, old, new = rollback
+                    if rollback_change is not None:
+                        component_id, key, old, new = rollback_change
                         rollback_result = await self.writer.apply(
                             interface_id=physical_id,
                             component_id=component_id,
@@ -429,3 +487,4 @@ class ScModelRuntime:
                                 f'renderer failed and SC rollback failed; recovery required: {rollback_result.error}'
                             ) from render_error
                     raise ScModelError('renderer failed; SC update was rolled back') from render_error
+            return not no_graph_change

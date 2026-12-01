@@ -14,7 +14,7 @@ export type InteractionEventInput = {
   sessionId?: string
   elementNodeId?: string
   timestamp: string
-  eventType: 'ui_interaction' | 'manual_override'
+  eventType: 'ui_interaction' | 'manual_override' | 'successful_action' | 'error'
   actionId?: string
   elementId?: string
   elementLabel?: string
@@ -24,7 +24,23 @@ export type InteractionEventInput = {
   property?: string
   oldValue?: string | boolean | number | null
   newValue?: string | boolean | number | null
+  errorCode?: string
+  durationMs?: number
   target?: VoiceTarget
+}
+
+export type EditorTelemetryEvent = Omit<
+  InteractionEventInput,
+  'id' | 'userId' | 'interfaceId' | 'sessionId' | 'timestamp'
+> & { interfaceId?: string }
+
+export const EDITOR_TELEMETRY_EVENT = 'editor:adaptation-telemetry'
+
+/** Forward semantic editor outcomes to the accessibility provider for SC persistence. */
+export function dispatchEditorTelemetry(event: EditorTelemetryEvent): void {
+  window.dispatchEvent(new CustomEvent<EditorTelemetryEvent>(EDITOR_TELEMETRY_EVENT, {
+    detail: event,
+  }))
 }
 
 export type VoiceTarget = {
@@ -94,7 +110,11 @@ function eventGraph(
   const sessionNode = toIdtf(`ui_event_session_${event.sessionId || 'default'}`)
   const eventClass = event.eventType === 'manual_override'
     ? 'concept_manual_override_event'
-    : 'concept_ui_interaction_event'
+    : event.eventType === 'successful_action'
+      ? 'concept_successful_action_event'
+      : event.eventType === 'error'
+        ? 'concept_error_event'
+        : 'concept_ui_interaction_event'
   const lines = [
     `${node} <- concept_interaction_event;;`,
     `${node} <- ${eventClass};;`,
@@ -145,6 +165,8 @@ function eventGraph(
     ['nrel_changed_property', event.property],
     ['nrel_old_value', event.oldValue],
     ['nrel_new_value', event.newValue],
+    ['nrel_error_code', event.errorCode],
+    ['nrel_duration_ms', event.durationMs],
   ]
   if (event.target) {
     fields.push(

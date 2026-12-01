@@ -6,6 +6,7 @@ import copy
 import inspect
 import json
 import logging
+import re
 import sqlite3
 import time
 import uuid
@@ -15,7 +16,13 @@ from typing import Any, Protocol
 
 from module_a.types import AdaptationResult
 from module_b.models import CommandBtoC
-from .model import AdaptationPolicy, component_by_id, normalize_model, tutor_model
+from .model import (
+    AdaptationPolicy,
+    component_by_id,
+    model_fingerprint,
+    normalize_model,
+    tutor_model,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +33,65 @@ def now() -> str:
 
 def default_model(interface_id: str = 'python_tutor_model') -> dict[str, Any]:
     return tutor_model(interface_id)
+
+
+def _is_requested_transition_applied(before: dict, after: dict, command: CommandBtoC) -> bool:
+    """True only when the live graph differs by exactly this command's old→new property change."""
+    if before.get('id') != after.get('id') or before.get('title') != after.get('title'):
+        return False
+    if sorted((link.get('kind'), link.get('sourceId'), link.get('targetId')) for link in before.get('links', [])) != sorted(
+        (link.get('kind'), link.get('sourceId'), link.get('targetId')) for link in after.get('links', [])
+    ):
+        return False
+
+    before_components = {item.get('id'): item for item in before.get('components', [])}
+    after_components = {item.get('id'): item for item in after.get('components', [])}
+    if before_components.keys() != after_components.keys():
+        return False
+    changes = []
+    for component_id, old_component in before_components.items():
+        new_component = after_components[component_id]
+        if old_component.get('typeId') != new_component.get('typeId'):
+            return False
+        old_props, new_props = old_component.get('props', {}), new_component.get('props', {})
+        if old_props.keys() != new_props.keys():
+            return False
+        for property_id in old_props:
+            old_value, new_value = old_props[property_id], new_props[property_id]
+            if old_value != new_value or type(old_value) is not type(new_value):
+                changes.append((component_id, property_id, old_value, new_value))
+    return changes == [(
+        command.target_element_id,
+        command.property,
+        command.old_value,
+        command.new_value,
+    )]
+
+
+_CONSTRAINT_PROPERTY_PATH = re.compile(
+    r'(?<![A-Za-z0-9_])([A-Za-z][A-Za-z0-9_-]*)\.([A-Za-z][A-Za-z0-9_-]*)(?![A-Za-z0-9_])'
+)
+
+
+def _violates_declared_constraint(command: CommandBtoC) -> bool:
+    """Reject explicit constraints that forbid the exact target property in this command."""
+    for constraint in command.constraints:
+        normalized = constraint.casefold()
+        if not any(
+            marker in normalized
+            for marker in (
+                'не измен', 'не менять', 'не трогать', 'сохранить', 'сохранять',
+                'preserve', 'forbid', 'must not', 'do not change',
+            )
+        ):
+            continue
+        for component_id, property_id in _CONSTRAINT_PROPERTY_PATH.findall(constraint):
+            if (
+                component_id == command.target_element_id
+                and property_id == command.property
+            ):
+                return True
+    return False
 
 
 @dataclass
@@ -46,6 +112,7 @@ class Repository(Protocol):
     async def current(self, interface_id: str) -> tuple[str, dict] | None: ...
     async def version(self, interface_id: str, version_id: str) -> dict | None: ...
     async def commit(self, interface_id: str, expected: str, model: dict, entry: dict) -> str: ...
+    async def synchronize(self, interface_id: str, expected: str, model: dict) -> str: ...
     async def record(self, request_id: str, entry: dict) -> None: ...
     async def result(self, request_id: str) -> dict | None: ...
     async def set_blocked(self, interface_id: str, blocked: bool) -> None: ...
@@ -55,7 +122,7 @@ class Repository(Protocol):
 
 
 class Runtime(Protocol):
-    async def activate(self, interface_id: str, model: dict) -> None: ...
+    async def activate(self, interface_id: str, model: dict) -> bool | None: ...
 
 
 class MemoryRepository:
@@ -107,6 +174,22 @@ class MemoryRepository:
         if entry['command'].get('operation') == 'restore':
             obj['blocked'] = False
             self.pending = {request_id: item for request_id, item in self.pending.items() if item['interface_key'] != interface_id}
+        return version
+
+    async def synchronize(self, interface_id: str, expected: str, model: dict) -> str:
+        """Record an externally changed authoritative model without an adaptation outcome."""
+        obj = self.interfaces.get(interface_id)
+        if obj is None:
+            raise KeyError('unknown_interface')
+        if obj['active'] != expected:
+            raise RuntimeError('stale_base_version')
+        normalized = normalize_model(model, obj.get('interface_id', interface_id))
+        active_model = obj['versions'][obj['active']]
+        if model_fingerprint(active_model) == model_fingerprint(normalized):
+            return obj['active']
+        version = 'v_' + uuid.uuid4().hex
+        obj['versions'][version] = copy.deepcopy(normalized)
+        obj['active'] = version
         return version
 
     async def record(self, request_id: str, entry: dict) -> None:
@@ -186,6 +269,16 @@ class SQLiteRepository(MemoryRepository):
             result = await super().commit(interface_id, expected, model, entry)
             self._persist()
             return result
+        except Exception:
+            self.interfaces, self.results, self.journal, self.pending = old
+            raise
+
+    async def synchronize(self, interface_id: str, expected: str, model: dict) -> str:
+        old = copy.deepcopy((self.interfaces, self.results, self.journal, self.pending))
+        try:
+            version = await super().synchronize(interface_id, expected, model)
+            self._persist()
+            return version
         except Exception:
             self.interfaces, self.results, self.journal, self.pending = old
             raise
@@ -286,7 +379,9 @@ class ModuleC:
                 signature = {'operation': 'restore', 'interface_id': interface_id, 'version_id': version_id, 'user_id': user_id, 'session_id': session_id}
                 if previous:
                     if previous['command'] != signature:
-                        return UIResponse(request_id, 'rejected', await self.active_version(interface_id), 0, 'request_id_conflict')
+                        current_context = await self.repository.current(key)
+                        active = current_context[0] if current_context else None
+                        return UIResponse(request_id, 'rejected', active, 0, 'request_id_conflict')
                     if not previous.get('delivered'):
                         cmd = CommandBtoC(request_id, interface_id, user_id, previous.get('version_before') or '', '', '', None, None, 'restore', 'restore', session_id=session_id)
                         await self._notify(cmd, UIResponse(**previous['response']), previous.get('version_before'))
@@ -295,24 +390,92 @@ class ModuleC:
                 target = await self.repository.version(key, version_id)
                 before = current[0] if current else None
                 response = UIResponse(request_id, 'rejected', before, 0)
+                recovery_pending = await self.repository.blocked(key)
                 if not current or target is None:
                     response.failure_reason = 'unknown_version'
+                elif (
+                    model_fingerprint(current[1]) == model_fingerprint(target)
+                    and not recovery_pending
+                ):
+                    response.failure_reason = 'no_change_required'
                 else:
                     try:
                         restore_command = CommandBtoC(request_id, interface_id, user_id, before or '', '', '', None, None, 'restore', 'restore', session_id=session_id)
                         await self.repository.prepare(request_id, key, {'command': signature, 'version_before': before})
-                        await asyncio.wait_for(self._activate(restore_command, target), self.timeout)
-                        response.status = 'applied'
-                        entry = {'command': signature, 'version_before': before, 'response': asdict(response), 'time': now()}
-                        response.active_version_after = await self.repository.commit(key, before, target, entry)
+                        activated = await asyncio.wait_for(
+                            self._activate(restore_command, target), self.timeout
+                        )
+                        if activated is False:
+                            synchronize = getattr(self.repository, 'synchronize', None)
+                            if callable(synchronize):
+                                if recovery_pending:
+                                    # Runtime confirmed that the authoritative graph already
+                                    # matches the restore target. Commit the restore anyway
+                                    # so Repository.commit clears the interrupted operation
+                                    # and unblocks this context.
+                                    response.status = 'applied'
+                                    entry = {
+                                        'command': signature,
+                                        'version_before': before,
+                                        'response': asdict(response),
+                                        'time': now(),
+                                    }
+                                    response.active_version_after = await self.repository.commit(
+                                        key, before, target, entry
+                                    )
+                                else:
+                                    response.failure_reason = 'no_change_required'
+                                    response.active_version_after = await synchronize(
+                                        key, before, target
+                                    )
+                            else:
+                                raise RuntimeError('graph_reconciliation_unavailable')
+                        else:
+                            response.status = 'applied'
+                            entry = {'command': signature, 'version_before': before, 'response': asdict(response), 'time': now()}
+                            response.active_version_after = await self.repository.commit(key, before, target, entry)
                     except Exception as exc:
-                        response.status = 'failed'
-                        response.failure_reason = 'runtime_timeout' if isinstance(exc, asyncio.TimeoutError) else 'application_failed'
-                        try:
-                            await asyncio.wait_for(self._activate(restore_command, current[1]), self.timeout)
-                        except Exception:
-                            response.recovery_required = True
-                            await self.repository.set_blocked(key, True)
+                        if getattr(exc, 'no_mutation', False):
+                            response.status = 'rejected'
+                            response.failure_reason = (
+                                'restore_requires_single_property'
+                                if getattr(exc, 'reason', '') == 'sc_multiple_changes_not_supported'
+                                else 'stale_base_version'
+                            )
+                            try:
+                                read_live_model = getattr(self.runtime, 'read_model')
+                                synchronize = getattr(self.repository, 'synchronize')
+                                live_model = await asyncio.wait_for(
+                                    read_live_model(
+                                        interface_id,
+                                        user_id=user_id,
+                                        session_id=session_id,
+                                    ),
+                                    timeout=self.timeout,
+                                )
+                                response.active_version_after = await synchronize(
+                                    key, before, live_model
+                                )
+                            except Exception:
+                                logger.exception(
+                                    'Could not reconcile a graph conflict during restore %s',
+                                    request_id,
+                                )
+                                response.status = 'failed'
+                                response.failure_reason = 'sc_graph_reconciliation_failed'
+                                response.recovery_required = True
+                                await self.repository.set_blocked(key, True)
+                        else:
+                            response.status = 'failed'
+                            response.failure_reason = 'runtime_timeout' if isinstance(exc, asyncio.TimeoutError) else 'application_failed'
+                            try:
+                                await asyncio.wait_for(
+                                    self._activate(restore_command, current[1], rollback=True),
+                                    self.timeout,
+                                )
+                            except Exception:
+                                response.recovery_required = True
+                                await self.repository.set_blocked(key, True)
                 response.duration_ms = int((time.monotonic() - started) * 1000)
                 if response.status != 'applied':
                     await self.repository.record(request_id, {'command': signature, 'version_before': before, 'response': asdict(response), 'time': now()})
@@ -349,7 +512,9 @@ class ModuleC:
                 previous = await self.repository.result(command.request_id)
                 if previous:
                     if previous['command'] != asdict(command):
-                        return UIResponse(command.request_id, 'rejected', await self.active_version(command.interface_id), 0, 'request_id_conflict')
+                        current_context = await self.repository.current(key)
+                        active = current_context[0] if current_context else None
+                        return UIResponse(command.request_id, 'rejected', active, 0, 'request_id_conflict')
                     if not previous.get('delivered'):
                         await self._notify(command, UIResponse(**previous['response']), previous.get('version_before'))
                     return UIResponse(**previous['response'])
@@ -357,21 +522,89 @@ class ModuleC:
                 before = current[0] if current else None
                 response = UIResponse(command.request_id, 'rejected', before, 0)
                 failure = None
+                response_status = 'rejected'
                 required = (command.request_id, command.interface_id, command.user_id, command.base_version_id,
                             command.target_element_id, command.property, command.rule_id, command.reason)
                 if any(not isinstance(v, str) or not v.strip() for v in required): failure = 'missing_required_field'
                 elif not current: failure = 'unknown_interface'
                 elif await self.repository.blocked(key): failure = 'recovery_required'
-                elif before != command.base_version_id: failure = 'stale_base_version'
                 else:
-                    model = current[1]
-                    component = component_by_id(model, command.target_element_id)
-                    if component is None: failure = 'unknown_target'
-                    else:
-                        failure = self.policy.validate(component, command.property, command.new_value)
-                        if not failure and component['props'][command.property] == command.new_value: failure = 'no_change_required'
-                        elif not failure and (type(command.old_value) is not type(command.new_value) or component['props'][command.property] != command.old_value): failure = 'old_value_mismatch'
+                    if not isinstance(command.constraints, (list, tuple)) or any(
+                        not isinstance(item, str) or not item.strip()
+                        for item in command.constraints
+                    ):
+                        failure = 'invalid_constraints'
+
+                    read_live_model = getattr(self.runtime, 'read_model', None)
+                    if not failure and callable(read_live_model):
+                        try:
+                            live_model = await asyncio.wait_for(
+                                read_live_model(
+                                    command.interface_id,
+                                    user_id=command.user_id,
+                                    session_id=command.session_id,
+                                ),
+                                timeout=self.timeout,
+                            )
+                        except asyncio.TimeoutError:
+                            response_status = 'failed'
+                            failure = 'sc_graph_read_timeout'
+                        except Exception:
+                            logger.exception(
+                                'Could not read the authoritative SC model for %s',
+                                command.request_id,
+                            )
+                            response_status = 'failed'
+                            failure = 'sc_graph_read_failed'
+                        else:
+                            current_model = current[1]
+                            if model_fingerprint(current_model) != model_fingerprint(live_model):
+                                synchronize = getattr(self.repository, 'synchronize', None)
+                                if not callable(synchronize):
+                                    failure = 'sc_graph_changed'
+                                else:
+                                    try:
+                                        response.active_version_after = await synchronize(
+                                            key, before, live_model
+                                        )
+                                        failure = (
+                                            'no_change_required'
+                                            if _is_requested_transition_applied(
+                                                current_model, live_model, command
+                                            )
+                                            else 'stale_base_version'
+                                        )
+                                    except Exception:
+                                        logger.exception(
+                                            'Could not reconcile the SC model for %s',
+                                            command.request_id,
+                                        )
+                                        response_status = 'failed'
+                                        failure = 'sc_graph_reconciliation_failed'
+
+                    if not failure and before != command.base_version_id:
+                        failure = 'stale_base_version'
+                    if not failure:
+                        model = current[1]
+                        component = component_by_id(model, command.target_element_id)
+                        if component is None:
+                            failure = 'unknown_target'
+                        else:
+                            failure = self.policy.validate(
+                                component, command.property, command.new_value
+                            )
+                            if not failure and _violates_declared_constraint(command):
+                                failure = 'constraint_violation'
+                            if not failure and component['props'][command.property] == command.new_value:
+                                failure = 'no_change_required'
+                            elif not failure and (
+                                type(command.old_value) is not type(command.new_value)
+                                or type(component['props'][command.property]) is not type(command.old_value)
+                                or component['props'][command.property] != command.old_value
+                            ):
+                                failure = 'old_value_mismatch'
                 if failure:
+                    response.status = response_status
                     response.failure_reason = failure
                     response.recovery_required = failure == 'recovery_required'
                 else:
@@ -394,12 +627,87 @@ class ModuleC:
                             if not sc_result.ok and sc_result.error not in (None, 'no_change_required'):
                                 raise RuntimeError(f'sc_write:{sc_result.error}')
                             sc_write_applied = sc_result.ok and sc_result.error != 'no_change_required'
-                        await asyncio.wait_for(self._activate(command, candidate), self.timeout)
+                        activated = await asyncio.wait_for(
+                            self._activate(command, candidate), self.timeout
+                        )
+                        if activated is False:
+                            synchronize = getattr(self.repository, 'synchronize', None)
+                            response.status = 'rejected'
+                            response.failure_reason = 'no_change_required'
+                            if callable(synchronize):
+                                try:
+                                    response.active_version_after = await synchronize(
+                                        key, before, candidate
+                                    )
+                                except Exception:
+                                    response.status = 'failed'
+                                    response.failure_reason = 'graph_reconciliation_failed'
+                                    response.recovery_required = True
+                                    await self.repository.set_blocked(key, True)
+                            else:
+                                response.status = 'failed'
+                                response.failure_reason = 'graph_reconciliation_unavailable'
+                                response.recovery_required = True
+                                await self.repository.set_blocked(key, True)
+                            response.duration_ms = int((time.monotonic() - started) * 1000)
+                            await self.repository.record(
+                                command.request_id,
+                                {
+                                    'command': asdict(command),
+                                    'version_before': before,
+                                    'response': asdict(response),
+                                    'time': now(),
+                                },
+                            )
+                            await self._notify(command, response, before)
+                            return response
                         response.status = 'applied'
                         response.duration_ms = int((time.monotonic() - started) * 1000)
                         entry = {'command': asdict(command), 'version_before': before, 'response': asdict(response), 'time': now()}
                         response.active_version_after = await asyncio.wait_for(self.repository.commit(key, before, candidate, entry), max(0.001, self.timeout - (time.monotonic() - started)))
                     except Exception as exc:
+                        if getattr(exc, 'no_mutation', False) and not sc_write_applied:
+                            response.status = 'rejected'
+                            response.failure_reason = (
+                                'unsupported_runtime_change'
+                                if getattr(exc, 'reason', '') == 'sc_multiple_changes_not_supported'
+                                else 'stale_base_version'
+                            )
+                            try:
+                                read_live_model = getattr(self.runtime, 'read_model')
+                                synchronize = getattr(self.repository, 'synchronize')
+                                live_model = await asyncio.wait_for(
+                                    read_live_model(
+                                        command.interface_id,
+                                        user_id=command.user_id,
+                                        session_id=command.session_id,
+                                    ),
+                                    timeout=self.timeout,
+                                )
+                                response.active_version_after = await synchronize(
+                                    key, before, live_model
+                                )
+                            except Exception:
+                                logger.exception(
+                                    'Could not reconcile a graph conflict for %s',
+                                    command.request_id,
+                                )
+                                response.status = 'failed'
+                                response.failure_reason = 'sc_graph_reconciliation_failed'
+                                response.recovery_required = True
+                                await self.repository.set_blocked(key, True)
+                            response.duration_ms = int((time.monotonic() - started) * 1000)
+                            await self.repository.record(
+                                command.request_id,
+                                {
+                                    'command': asdict(command),
+                                    'version_before': before,
+                                    'response': asdict(response),
+                                    'time': now(),
+                                },
+                            )
+                            await self._notify(command, response, before)
+                            return response
                         response.status = 'failed'
                         err = str(exc)
                         if isinstance(exc, asyncio.TimeoutError):
@@ -427,7 +735,10 @@ class ModuleC:
                                 )
                                 await self.repository.set_blocked(key, True)
                         try:
-                            await asyncio.wait_for(self._activate(command, current[1]), self.timeout)
+                            await asyncio.wait_for(
+                                self._activate(command, current[1], rollback=True),
+                                self.timeout,
+                            )
                         except Exception:
                             response.recovery_required = True
                             await self.repository.set_blocked(key, True)
@@ -437,8 +748,21 @@ class ModuleC:
                 await self._notify(command, response, before)
                 return response
 
-    async def _activate(self, command: CommandBtoC, model: dict) -> None:
-        if 'session_id' in inspect.signature(self.runtime.activate).parameters:
-            await self.runtime.activate(command.interface_id, model, user_id=command.user_id, session_id=command.session_id)
-        else:
-            await self.runtime.activate(command.interface_id, model)
+    async def _activate(
+        self,
+        command: CommandBtoC,
+        model: dict,
+        *,
+        rollback: bool = False,
+    ) -> bool | None:
+        parameters = inspect.signature(self.runtime.activate).parameters
+        kwargs = {}
+        if 'user_id' in parameters:
+            kwargs['user_id'] = command.user_id
+        if 'session_id' in parameters:
+            kwargs['session_id'] = command.session_id
+        if 'command' in parameters:
+            kwargs['command'] = command
+        if 'rollback' in parameters:
+            kwargs['rollback'] = rollback
+        return await self.runtime.activate(command.interface_id, model, **kwargs)

@@ -131,7 +131,11 @@ class ModuleB:
                         "property=", result.command.property,
                         flush=True,
                     )
-                if getattr(out, 'status', None) == 'applied' or getattr(out, 'success', False):
+                if (
+                    getattr(out, 'status', None) == 'applied'
+                    or getattr(out, 'success', False)
+                    or getattr(out, 'failure_reason', None) == 'no_change_required'
+                ):
                     session = (pkg.interaction_events[-1].session_id or 'default') if pkg.interaction_events else 'default'
                     self._applied.add(self._key(pkg.user_id, result.command.rule_id, session, pkg.interface_id))
             return result.command

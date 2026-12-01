@@ -64,6 +64,9 @@ editor_voice_show_button => nrel_editor_control_feature: feature_visual_target_h
 editor_voice_target_search <- concept_editor_accessibility_control;;
 editor_voice_target_search <- concept_ui_text_field;;
 editor_voice_target_search => nrel_ui_id: [editor_voice_target_search];;
+editor_voice_target_search_action <- concept_ui_action_id;
+    => nrel_ui_value: [search_query_changed];
+    -> editor_voice_target_search;;
 editor_voice_target_search_name <- concept_ui_name;
     => nrel_ui_value: [Название элемента интерфейса для поиска];
     -> editor_voice_target_search;;
@@ -72,6 +75,19 @@ editor_voice_target_search_tooltip <- concept_ui_tooltip;
     -> editor_voice_target_search;;
 ostis_ui_editor => nrel_editor_contains_control: editor_voice_target_search;;
 editor_voice_target_search => nrel_editor_control_feature: feature_visual_target_highlighting;;
+
+editor_component_library_search <- concept_ui_text_field;;
+editor_component_library_search => nrel_ui_id: [editor_component_library_search];;
+editor_component_library_search_action <- concept_ui_action_id;
+    => nrel_ui_value: [search_query_changed];
+    -> editor_component_library_search;;
+editor_component_library_search_name <- concept_ui_name;
+    => nrel_ui_value: [Поиск типового компонента];
+    -> editor_component_library_search;;
+editor_component_library_search_tooltip <- concept_ui_tooltip;
+    => nrel_ui_value: [Фильтр библиотеки компонентов по введённому запросу];
+    -> editor_component_library_search;;
+ostis_ui_editor => nrel_editor_contains_control: editor_component_library_search;;
 
 editor_voice_target_submit <- concept_editor_accessibility_control;;
 editor_voice_target_submit <- concept_ui_button;;

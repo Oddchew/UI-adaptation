@@ -32,8 +32,8 @@ class BrowserIntegration(unittest.TestCase):
         def browser():
             while not stop.is_set():
                 try:
-                    for cmd in request('/api/runtime/pending?user_id=u&session_id=s')['commands']:
-                        request('/api/runtime/ack', {'token': cmd['token'], 'success': True})
+                    for cmd in request('/api/commands?user_id=u&session_id=s')['commands']:
+                        request('/api/ack', {'token': cmd['token'], 'success': True})
                 except Exception:
                     pass
                 stop.wait(.03)
