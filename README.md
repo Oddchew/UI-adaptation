@@ -14,7 +14,14 @@
 
 Подключение основного `ostis-ui-editor`, SC-граф событий, SC Trigger Agent, настройки темы и режима слабовидящих, а также распознавание речи через Groq собраны в [`integration/`](integration/README.md). Overlay редактора хранится в `integration/editor/overrides`; секретный `.env` должен лежать на уровень выше репозитория и не попадает в Git.
 
-Для запуска редактора, SC-базы знаний и адаптационного API в контейнерах используйте [Docker-инструкцию](integration/README.md#полный-локальный-запуск-в-docker). Она получает закреплённые upstream-репозитории скриптом bootstrap и собирает компактную БЗ из SC-моделей, хранящихся в этом репозитории. Интеграционный сценарий пишет ручные настройки и UI-действия в SC-граф, затем передаёт их через очередь SC Trigger Agent в A → B → C. Правила B пока остаются в текущем rule engine/JSON.
+Для запуска редактора, SC-базы знаний и адаптационного API в контейнерах используйте [Docker-инструкцию](integration/README.md#полный-локальный-запуск-в-docker). Она получает закреплённые upstream-репозитории скриптом bootstrap и собирает компактную БЗ из SC-моделей, хранящихся в этом репозитории (`sc/*.scs` → `demo_sources/ui_adaptation`).
+
+**Поток через базу знаний (при `MODULE_A_USE_SC=1`, `MODULE_B_USE_SC=1`, `MODULE_C_USE_SC=1`):**
+1. UI → `POST /api/event` → запись `InteractionEvent` в SC (JSON + семантический граф) и постановка в очередь триггеров (`concept_event_trigger_queue`).
+2. `ScEventTriggerAgent` читает очередь из SC и передаёт событие в Module A (модель пользователя в SC).
+3. Module A при срабатывании порога формирует `PackageAtoB` → Module B.
+4. Module B загружает правила из SC-каталога (`module_b_rules:catalog`, схема `sc/adaptation_rules.scs`); при пустом каталоге — seed из `rules_default.json`.
+5. Module C применяет `CommandBtoC`, пишет версию модели интерфейса в SC и отдаёт команду в browser runtime.
 
 ## Общая схема
 
@@ -54,7 +61,7 @@ A принимает `AdaptationResult` от C и сохраняет его в �
 
 ## Модуль B — решение об адаптации
 
-B получает пакет A и проверяет, разрешены ли автоматические изменения, достаточно ли данных и выполняются ли условия правил. Правила задаются объектами Python или JSON-файлом. При нескольких подходящих правилах выбирается правило с наименьшим числовым приоритетом.
+B получает пакет A и проверяет, разрешены ли автоматические изменения, достаточно ли данных и выполняются ли условия правил. Правила задаются объектами Python или JSON-файлом, а также загружаются из SC-каталога (`module_b_rules:catalog`). При нескольких подходящих правилах выбирается правило с наименьшим числовым приоритетом.
 
 Встроенные правила находятся в [`module_b/rule_schema.py`](module_b/rule_schema.py); файл для демо — [`module_b/rules_default.json`](module_b/rules_default.json). Основные сценарии:
 
@@ -97,11 +104,11 @@ C проверяет обязательные поля, базовую верс�
 
 В SC-модели редактора используются `concept_ui_interface`, `nrel_ui_has_component`, `nrel_ui_contains`, `nrel_ui_id`, классы свойств `concept_ui_*` и `nrel_ui_value`. `ScUiModelAdapter` содержит код чтения интерфейса и свойства через `py-sc-client` и изменения одного SC-link. `ScModelRuntime` принимает адаптер модели и renderer, который должен подтвердить обновление представления.
 
-Полный контур с реальным renderer и хранением версий C в sc-памяти ещё не подключён. Для записи через SC-адаптер требуется внешняя координация единственного писателя: сравнение старого значения и запись SC-link не являются атомарной операцией для нескольких клиентов. Для отдельных сеансов требуется маршрутизация к подготовленным персональным моделям в SC. Адаптер и изменённое SC-хранилище A не проверялись с работающей sc-machine.
-
 SC-схемы репозитория:
 
 - [`sc/user_model_and_events.scs`](sc/user_model_and_events.scs) — события, модель пользователя и результат адаптации;
+- [`sc/adaptation_rules.scs`](sc/adaptation_rules.scs) — правила адаптации, триггеры и очередь агента;
+- [`sc/adaptation_effect_and_catalog.scs`](sc/adaptation_effect_and_catalog.scs) — эффект адаптации и каталог;
 - [`sc/module_c_adaptation.scs`](sc/module_c_adaptation.scs) — понятия для команд, версий и исходов C.
 
 Контракт A/B/C и соответствие SC-модели описаны в [`docs/01_ABC_SC_CONTRACT.md`](docs/01_ABC_SC_CONTRACT.md). Формальная схема UI и каталог компонентов находятся в [ostis-ui-editor](https://github.com/vodo4kin/ostis-ui-editor).
@@ -129,18 +136,13 @@ python integration/server.py
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
 | `MODULE_A_PORT` | `8765` | HTTP-порт демо |
-| `MODULE_A_USE_SC` | `0` | `1` — попытаться использовать гибридное хранилище A с sc-памятью |
-| `SC_WS_URL` | `ws://127.0.0.1:8090/ws_json` | WebSocket-адрес sc-server для A |
+| `MODULE_A_USE_SC` | `1` | `1` — гибридное хранилище A с записью в sc-память |
+| `MODULE_B_USE_SC` | `1` | загрузка/seed правил из SC-каталога |
+| `MODULE_C_USE_SC` | `1` | запись модели интерфейса в SC |
+| `SC_REQUIRE` | `1` | требовать доступность SC при старте |
+| `SC_WS_URL` | `ws://127.0.0.1:8090/ws_json` | WebSocket-адрес sc-server |
 | `MODULE_C_DB` | `module_c.sqlite3` в корне | Путь к SQLite-файлу версий и журнала C |
-| `ADAPTATION_RULES` | `module_b/rules_default.json` | Путь к JSON-файлу правил B |
-
-Например, в PowerShell:
-
-```powershell
-$env:MODULE_A_PORT = '8766'
-$env:MODULE_C_DB = 'demo.sqlite3'
-python -X utf8 integration/server.py
-```
+| `ADAPTATION_RULES` | (пусто) | явный путь к JSON правил B (иначе SC → rules_default.json) |
 
 Установка опционального клиента:
 
@@ -148,104 +150,17 @@ python -X utf8 integration/server.py
 pip install "py-sc-client>=0.4.0"
 ```
 
-`MODULE_A_USE_SC=1` относится к хранилищу A и не включает автоматически SC-адаптер C. При использовании `HybridStorage` локальная память участвует в работе A, а запись в SC выполняется при доступном соединении.
-
-## Использование модулей из Python
-
-Пример связывает A, B и C с хранилищем и runtime в памяти. Две ошибки запускают правило показа подсказки:
-
-```python
-import asyncio
-from datetime import datetime, timezone
-
-from module_a import EventType, InMemoryStorage, InteractionEvent, ModuleA, ModuleAConfig
-from module_b import ModuleB
-from module_c import MemoryRepository, MemoryRuntime, ModuleC, component_by_id, default_model
-
-
-async def main():
-    config = ModuleAConfig(COLD_START_THRESHOLD=2, PERIODIC_SNAPSHOT_MS=0)
-    module_a = ModuleA(InMemoryStorage(config), config)
-    module_b = ModuleB()
-
-    repository = MemoryRepository()
-    repository.register("python_tutor_model", default_model())
-    module_c = ModuleC(repository, MemoryRuntime())
-
-    module_a.set_package_handler(module_b.handle_package)
-    module_b.set_version_provider(module_c.active_version)
-    module_b.set_command_handler(module_c.apply)
-    module_c.set_application_handler(module_a.handle_application_result)
-
-    for event_id in ("error-1", "error-2"):
-        await module_a.handle_event(InteractionEvent(
-            id=event_id,
-            user_id="student-1",
-            interface_id="python_tutor_model",
-            session_id="session-1",
-            event_type=EventType.ERROR,
-            timestamp=datetime.now(timezone.utc).isoformat(),
-            element_id="code_editor",
-            error_code="syntax_error",
-        ))
-
-    version, model = await module_c.state("python_tutor_model", "student-1", "session-1")
-    print(version, component_by_id(model, "hints_panel")["props"]["visible"])
-    module_a.dispose()
-
-
-asyncio.run(main())
-```
-
-`MemoryRuntime` подтверждает обновление модели в памяти. Для браузерного или другого реального представления необходимо подключить runtime с собственным подтверждением применения.
-
-## HTTP API демонстрации
-
-| Метод | Путь | Назначение |
-|---|---|---|
-| `GET` | `/api/health` | Готовность сервера и состояние подключения A к SC |
-| `POST` | `/api/event` | Передача события взаимодействия в A |
-| `GET` | `/api/model/{user_id}` | Снимок модели пользователя A |
-| `GET` | `/api/ui-state?user_id=…&session_id=…` | Состояние и версия UI для контекста |
-| `GET` | `/api/runtime/pending?user_id=…&session_id=…` | Ожидающие обновления runtime |
-| `POST` | `/api/runtime/ack` | Подтверждение обновления runtime |
-| `POST` | `/api/reset-b` | Сброс ограничения повторов правил B |
-
-## Структура репозитория
-
-```text
-UI-adaptation/
-├── module_a/                 # события, модель пользователя, хранилища
-│   ├── frontend/             # API сборщика событий
-│   ├── mocks/                # заглушки для отдельных сценариев
-│   └── storage/              # memory, SC, hybrid
-├── module_b/                 # решения, правила и команда B → C
-├── module_c/                 # применение, версии, runtime и SC-адаптер
-├── sc/                       # SC-схемы A и C
-├── integration/              # HTTP-сервер и браузерное демо
-├── tests/                    # локальные и интеграционные проверки
-├── docs/                     # документация и контракт A/B/C
-├── pyproject.toml
-└── README.md
-```
-
-## Проверки
-
-Локальные проверки не требуют sc-server:
+## Полный запуск в Docker
 
 ```bash
-python -m unittest discover -s tests -p test_module_c.py -v
-python -m unittest discover -s tests -p test_runtime_http.py -v
-python tests/test_module_b.py
-python tests/test_p0_p1.py
-python tests/test_e2e.py
+bash scripts/bootstrap_containers.sh
+docker compose build
+docker compose run --rm knowledge-base build
+docker compose up -d
 ```
 
-В Windows при ошибке кодировки вывода добавьте `-X utf8` после `python`. `test_e2e.py` проверяет исходную цепочку с заглушками B и C; сквозной сценарий с реальными B и C проверяется в `test_module_c.py` и `test_runtime_http.py`. `tests/demo_sc.py` предназначен для отдельной проверки при доступной sc-machine.
+Проверка: `curl -s http://127.0.0.1:8765/api/health` — ожидается `"ok": true, "sc": true, "sc_agent": true`.
 
-## Дополнительные материалы
+## Лицензия и участники
 
-- [Контракт адаптации и SC-модель](docs/01_ABC_SC_CONTRACT.md).
-- [Описание модуля C](module_c/README.md).
-- [Описание правил B](module_b/README.md).
-- [Документация модуля A](docs/00_FULL_DOCUMENTATION.md) — описывает исходную версию A; для текущих контрактов A/B/C используйте также общий контракт выше.
+Проект ведётся в рамках учебной/научной работы (БГУИР, каф. ИИТ). См. историю коммитов и документацию в `docs/`.
