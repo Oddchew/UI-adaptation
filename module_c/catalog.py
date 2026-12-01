@@ -140,6 +140,12 @@ FORBIDDEN_ADAPTATION_PROPERTIES: frozenset[str] = frozenset(
     }
 )
 
+# These components carry task input or authoritative evaluation state. Module C
+# must reject them even if a rule or runtime policy accidentally allow-lists them.
+PROTECTED_ADAPTATION_TARGETS: frozenset[str] = frozenset(
+    {"code_editor", "task_stage", "results_criteria"}
+)
+
 # SC keynode names used by the editor and adapters.
 SC_CONCEPT_INTERFACE = "concept_ui_interface"
 SC_NREL_HAS_COMPONENT = "nrel_ui_has_component"

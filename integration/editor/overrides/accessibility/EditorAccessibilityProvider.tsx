@@ -14,7 +14,9 @@ import {
 import './accessibility.css'
 import { cleanVoiceLabel, firstVoiceLabel, sameVoiceLabel } from './voiceLabels'
 import {
+  EDITOR_TELEMETRY_EVENT,
   readAccessibilityPreferences,
+  type EditorTelemetryEvent,
   writeInteractionEvent,
   type VoiceTarget,
 } from '../sc/interactionEvents'
@@ -83,13 +85,15 @@ function speak(text: string): void {
 }
 
 type InteractionDescription = {
-  actionId: 'click_control' | 'select_component' | 'select_library_type' | 'select_option' | 'toggle_library_group'
+  actionId: 'click_control' | 'select_component' | 'select_library_type' | 'select_option' | 'toggle_library_group' | 'search_query_changed'
   label: string
   announcement: string
   elementId?: string
   elementNodeId?: string
   elementType?: string
   region: string
+  property?: string
+  newValue?: string
 }
 
 function visibleControlText(control: HTMLElement): string {
@@ -209,6 +213,24 @@ function describeSelection(target: EventTarget | null): InteractionDescription |
   }
 }
 
+function describeSearchInput(target: EventTarget | null): InteractionDescription | null {
+  if (!(target instanceof HTMLInputElement)) return null
+  const isComponentSearch = target.id === 'editor_component_library_search'
+  const isVoiceTargetSearch = target.id === 'editor_voice_target_search'
+  if (!isComponentSearch && !isVoiceTargetSearch) return null
+  return {
+    actionId: 'search_query_changed',
+    label: isComponentSearch ? 'Поиск типового компонента' : 'Поиск элемента интерфейса',
+    announcement: '',
+    elementId: target.id,
+    elementNodeId: target.id,
+    elementType: 'search',
+    region: isComponentSearch ? 'Библиотека компонентов' : 'Панель доступности',
+    property: 'query',
+    newValue: target.value,
+  }
+}
+
 function describeOptionMouseDown(target: EventTarget | null): InteractionDescription | null {
   if (!(target instanceof HTMLOptionElement)) return null
   const select = target.closest('select.prop-target-select')
@@ -247,7 +269,9 @@ function sendInteraction(description: InteractionDescription): void {
     elementLabel: description.label,
     elementType: description.elementType,
     region: description.region,
-    message: description.announcement,
+    message: description.announcement || undefined,
+    property: description.property,
+    newValue: description.newValue,
   }).catch((error: unknown) => {
     window.dispatchEvent(new CustomEvent('editor:adaptation-event-error', {
       detail: { message: error instanceof Error ? error.message : String(error) },
@@ -291,6 +315,30 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
     }
     window.addEventListener('editor:adaptation-event-error', onEventError)
     return () => window.removeEventListener('editor:adaptation-event-error', onEventError)
+  }, [])
+
+  useEffect(() => {
+    const onTelemetry = (event: Event) => {
+      const detail = (event as CustomEvent<EditorTelemetryEvent>).detail
+      if (!detail?.actionId) return
+      const interfaceId = detail.interfaceId || document.querySelector<HTMLElement>(
+        '.editor-accessibility-root',
+      )?.dataset.adaptationInterfaceId || INTERFACE_ID
+      void writeInteractionEvent({
+        ...detail,
+        id: crypto.randomUUID(),
+        userId: USER_ID,
+        interfaceId,
+        sessionId: getSessionId(),
+        timestamp: new Date().toISOString(),
+      }).catch((error: unknown) => {
+        window.dispatchEvent(new CustomEvent('editor:adaptation-event-error', {
+          detail: { message: error instanceof Error ? error.message : String(error) },
+        }))
+      })
+    }
+    window.addEventListener(EDITOR_TELEMETRY_EVENT, onTelemetry)
+    return () => window.removeEventListener(EDITOR_TELEMETRY_EVENT, onTelemetry)
   }, [])
 
   const readState = useCallback(async () => {
@@ -537,13 +585,13 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
     if (state.speechEnabled) speak(text)
   }, [state.speechEnabled])
 
-  const reportInteraction = useCallback((description: InteractionDescription) => {
-    const key = [description.actionId, description.elementId || '', description.label].join('|')
+  const reportInteraction = useCallback((description: InteractionDescription, announce = true) => {
+    const key = [description.actionId, description.elementId || '', description.label, description.newValue || ''].join('|')
     const now = Date.now()
     if (lastInteractionRef.current.key === key && now - lastInteractionRef.current.at < 400) return
     lastInteractionRef.current = { key, at: now }
     sendInteraction(description)
-    if (state.speechEnabled) speak(description.announcement)
+    if (announce && state.speechEnabled && description.announcement) speak(description.announcement)
   }, [state.speechEnabled])
 
   const onClickCapture: MouseEventHandler<HTMLDivElement> = useCallback((event) => {
@@ -558,8 +606,8 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
   }, [reportInteraction])
 
   const onChangeCapture = useCallback((event: ChangeEvent<HTMLDivElement>) => {
-    const description = describeSelection(event.target)
-    if (description) reportInteraction(description)
+    const description = describeSearchInput(event.target) || describeSelection(event.target)
+    if (description) reportInteraction(description, description.actionId !== 'search_query_changed')
   }, [reportInteraction])
 
   const submitTextSearch = (event: FormEvent<HTMLFormElement>) => {

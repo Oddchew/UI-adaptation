@@ -7,6 +7,7 @@
 - `server.py` — HTTP API для редактора, существующего runtime и модулей A/B/C.
 - `static/` — legacy demo UI и страница журнала событий из sc-memory (`/events`).
 - `editor/overrides/` — файлы overlay для `ostis-ui-editor`.
+- `editor/README.md` — контракт журналируемых действий редактора и полей SC-событий для правил.
 - `translator/ostis-ui/` — C++-overlay HTML-переводчика и SC-агента автоматической генерации из архива курсовой.
 - `kb/overlay/` — схема абстрактной UI-модели, нужная редактору и транслятору.
 - `../scripts/apply_editor_overlay.ps1` — установка overlay в соседний checkout редактора. Скрипт проверяет незакоммиченные изменения перед копированием.

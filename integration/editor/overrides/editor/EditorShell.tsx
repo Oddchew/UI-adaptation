@@ -13,7 +13,7 @@ import { Toolbar } from './Toolbar'
 import { WorkArea } from './WorkArea'
 import { HtmlPreviewControl } from './HtmlPreviewControl'
 import { setActiveInterface } from '../sc/activeInterface'
-import type { VoiceTarget } from '../sc/interactionEvents'
+import { dispatchEditorTelemetry, type VoiceTarget } from '../sc/interactionEvents'
 import './editor.css'
 
 const EDITOR_INTERFACE_ID = 'ostis_ui_editor'
@@ -566,6 +566,29 @@ export function EditorShell() {
                 })),
               )
             }
+            onGeometryCommit={(changes) => {
+              for (const change of changes) {
+                const component = session.model.components.find((item) => item.id === change.componentId)
+                dispatchEditorTelemetry({
+                  eventType: 'ui_interaction',
+                  actionId: change.actionId,
+                  elementId: change.componentId,
+                  elementNodeId: change.componentId,
+                  elementLabel: component
+                    ? component.props.name || component.props.text_value || labelOfType(component.typeId)
+                    : undefined,
+                  elementType: component ? labelOfType(component.typeId) : undefined,
+                  region: 'Рабочая область',
+                  property: 'geometry',
+                  oldValue: JSON.stringify(change.oldValue),
+                  newValue: JSON.stringify(change.newValue),
+                  durationMs: change.durationMs,
+                  message: change.actionId === 'move_component'
+                    ? 'Компонент перемещён'
+                    : 'Размер компонента изменён',
+                })
+              }
+            }}
           />
           {session.selected ? (
             <PropertiesPanel

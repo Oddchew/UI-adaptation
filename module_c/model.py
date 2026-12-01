@@ -6,6 +6,8 @@ ostis-ui-editor docs/catalog.md).
 from __future__ import annotations
 
 import copy
+import json
+import math
 from typing import Any
 
 from .catalog import (
@@ -13,8 +15,10 @@ from .catalog import (
     COMPONENT_TYPES,
     LINK_KINDS,
     PROPERTY_TYPES,
+    PROTECTED_ADAPTATION_TARGETS,
     component_allows_action_id,
     default_policy_allowed,
+    is_adaptable_property,
     validate_link,
 )
 
@@ -93,6 +97,45 @@ def component_by_id(model: dict, component_id: str) -> dict | None:
     return matches[0] if matches else None
 
 
+def model_fingerprint(model: dict) -> str:
+    """Return a stable fingerprint for a semantic UI snapshot, independent of SC ordering."""
+    components = sorted(
+        (
+            {
+                'id': component.get('id'),
+                'typeId': component.get('typeId'),
+                'props': component.get('props', {}),
+            }
+            for component in model.get('components', [])
+        ),
+        key=lambda component: str(component['id']),
+    )
+    links = sorted(
+        (
+            {
+                'kind': link.get('kind'),
+                'sourceId': link.get('sourceId'),
+                'targetId': link.get('targetId'),
+            }
+            for link in model.get('links', [])
+        ),
+        key=lambda link: (
+            str(link['kind']), str(link['sourceId']), str(link['targetId'])
+        ),
+    )
+    return json.dumps(
+        {
+            'id': model.get('id'),
+            'title': model.get('title'),
+            'components': components,
+            'links': links,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        default=str,
+    )
+
+
 def display_state(model: dict) -> dict:
     """Compatibility view for the demonstration UI."""
     result = {c['id']: copy.deepcopy(c['props']) for c in model['components']}
@@ -120,12 +163,24 @@ class AdaptationPolicy:
         return cls(allowed)
 
     def validate(self, component: dict, prop: str, value: Any) -> str | None:
+        if component['id'] in PROTECTED_ADAPTATION_TARGETS:
+            return 'protected_target'
+        if not is_adaptable_property(prop):
+            return 'unsupported_property'
         if prop not in PROPERTY_TYPES or prop not in self.allowed.get(component['id'], set()):
             return 'unsupported_property'
         expected = PROPERTY_TYPES[prop]
         types = expected if isinstance(expected, tuple) else (expected,)
         if type(value) not in types:
             return 'invalid_value'
+        if isinstance(value, float) and not math.isfinite(value):
+            return 'invalid_value'
+        if prop == 'opacity' and not 0 <= value <= 1:
+            return 'value_out_of_range'
+        if prop == 'font_size' and not 1 <= value <= 512:
+            return 'value_out_of_range'
+        if prop in {'border_width', 'corner_radius', 'padding'} and value < 0:
+            return 'value_out_of_range'
         if prop not in component['props']:
             return 'missing_property'
         return None

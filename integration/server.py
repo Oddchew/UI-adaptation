@@ -68,7 +68,7 @@ from module_a import (  # noqa: E402
 )
 from module_b import ModuleB  # noqa: E402
 from module_c import ModuleC, SQLiteRepository, default_model, display_state
-from module_c.model import AdaptationPolicy
+from module_c.model import AdaptationPolicy, model_fingerprint
 from module_c.catalog import ADAPTABLE_PROPERTIES
 from integration.sc_event_agent import ScEventTriggerAgent
 
@@ -359,44 +359,6 @@ def _start_async_loop() -> None:
         time.sleep(0.05)
 
 
-def _model_fingerprint(model: dict[str, Any]) -> str:
-    components = sorted(
-        (
-            {
-                "id": component.get("id"),
-                "typeId": component.get("typeId"),
-                "props": component.get("props", {}),
-            }
-            for component in model.get("components", [])
-        ),
-        key=lambda component: str(component["id"]),
-    )
-    links = sorted(
-        (
-            {
-                "kind": link.get("kind"),
-                "sourceId": link.get("sourceId"),
-                "targetId": link.get("targetId"),
-            }
-            for link in model.get("links", [])
-        ),
-        key=lambda link: (
-            str(link["kind"]), str(link["sourceId"]), str(link["targetId"])
-        ),
-    )
-    return json.dumps(
-        {
-            "id": model.get("id"),
-            "title": model.get("title"),
-            "components": components,
-            "links": links,
-        },
-        ensure_ascii=False,
-        sort_keys=True,
-        default=str,
-    )
-
-
 async def _ensure_interface(interface_id: str) -> None:
     if not isinstance(interface_id, str) or not interface_id.strip():
         raise ValueError("interface_id_required")
@@ -410,16 +372,11 @@ async def _ensure_interface(interface_id: str) -> None:
             model = await adapter.read_model(interface_id)
             if current is None:
                 _repository.register(interface_id, model)
-            elif _model_fingerprint(current[1]) != _model_fingerprint(model):
-                await _repository.commit(
+            elif model_fingerprint(current[1]) != model_fingerprint(model):
+                await _repository.synchronize(
                     interface_id,
                     current[0],
                     model,
-                    {
-                        "source": "sc-memory",
-                        "kind": "external_model_sync",
-                        "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                    },
                 )
         elif current is None:
             raise KeyError(f"unknown interface: {interface_id}")

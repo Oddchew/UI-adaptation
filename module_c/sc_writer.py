@@ -97,6 +97,17 @@ class ExclusiveScWriter:
                         return WriteResult(True, current_version, "no_change_required",
                                            int((time.monotonic() - started) * 1000))
                     await self.adapter.update_property(interface_id, component_id, property, expected, new_value)
+                    verified = await self.adapter.read_property(interface_id, component_id, property)
+                    if (
+                        type(verified.value) is not type(new_value)
+                        or verified.value != new_value
+                    ):
+                        return WriteResult(
+                            False,
+                            current_version,
+                            "write_verification_failed",
+                            int((time.monotonic() - started) * 1000),
+                        )
                     new_version = current_version + 1
                     self._versions[key] = new_version
                     self._last_values[key] = new_value
