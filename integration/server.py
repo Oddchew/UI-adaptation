@@ -279,20 +279,24 @@ async def _bootstrap() -> None:
 
     _module_a.set_package_handler(on_pkg)
 
-    # Агент-триггер: события только из SC-очереди → A → B → C
-    if USE_SC and _sc_ok:
-        sc_storage = getattr(getattr(_module_a, "_storage", None), "_sc", None)
-        if sc_storage is not None:
-            _sc_trigger_agent = ScEventTriggerAgent(sc_storage, _module_a)
-            await _sc_trigger_agent.start()
-            print("[sc-agent] polling SC event trigger queue")
+    # Агент-триггер: очередь в БЗ (SC) → Module A → B → C
+    # Используем HybridStorage целиком (публичный API очереди), а не приватный _sc.
+    storage_for_agent = getattr(_module_a, "_storage", None)
+    if storage_for_agent is not None and (
+        hasattr(storage_for_agent, "enqueue_trigger_event")
+        or getattr(storage_for_agent, "sc_storage", None) is not None
+    ):
+        _sc_trigger_agent = ScEventTriggerAgent(storage_for_agent, _module_a)
+        await _sc_trigger_agent.start()
+        mode = "SC" if _sc_ok else "local-fallback"
+        print(f"[sc-agent] polling event trigger queue ({mode})")
 
     _ready = True
     print("[module-a] ready (SC pipeline)" if _sc_ok else "[module-a] ready")
 
 
 async def _submit_event(event: InteractionEvent) -> None:
-    """Все события идут через SC-агент, если он поднят."""
+    """Все события идут через агент очереди БЗ (SC), если он поднят."""
     if _sc_trigger_agent is not None:
         await _sc_trigger_agent.submit(event)
         return
@@ -502,20 +506,13 @@ class Handler(BaseHTTPRequestHandler):
                     {
                         "ok": True,
                         "sc": bool(_sc_ok),
-                        "via_agent": _sc_trigger_agent is not None,
+                        "event_id": event.id,
+                        "user_model": model.model_version if model else None,
                         "ui": ui_state,
-                        "packages": _packages[-5:],
-                        "model": {
-                            "version": model.model_version if model else None,
-                            "events": model.counters.total_events if model else 0,
-                            "error_rate": (
-                                model.observation.recent_error_rate if model else 0
-                            ),
-                            "is_cold_start": model.is_cold_start if model else True,
-                        },
                     },
                 )
             except Exception as exc:
+                print(f"[api/event] error: {exc}")
                 _json(self, 500, {"error": str(exc)})
             return
 
@@ -523,8 +520,10 @@ class Handler(BaseHTTPRequestHandler):
             data = _read_json(self)
             token = data.get("token")
             success = bool(data.get("success", True))
-            if _browser is not None and token:
-                _browser.acknowledge(token, success)
+            if _browser is None or not token:
+                _json(self, 400, {"error": "bad_ack"})
+                return
+            _browser.acknowledge(token, success)
             _json(self, 200, {"ok": True})
             return
 
@@ -534,14 +533,13 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     _start_async_loop()
     if not _ready:
-        print("[http] warning: bootstrap not ready yet")
+        raise SystemExit("bootstrap failed")
     server = ThreadingHTTPServer((HOST, PORT), Handler)
-    display_host = "127.0.0.1" if HOST in ("0.0.0.0", "::") else HOST
-    print(f"[http] http://{display_host}:{PORT}/")
+    print(f"[server] http://{HOST}:{PORT}  sc={_sc_ok} sc_c={_sc_c_ok}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\n[http] stop")
+        print("[server] stop")
 
 
 if __name__ == "__main__":

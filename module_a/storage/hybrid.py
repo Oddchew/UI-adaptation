@@ -1,4 +1,11 @@
-"""Гибрид: InMemory + best-effort ScMemory."""
+"""Гибрид: InMemory + SC (приоритет записи/чтения через базу знаний OSTIS).
+
+При sc_ready=True:
+  - модели, события, история и очередь триггеров пишутся в SC;
+  - InMemory используется как локальный кэш / fallback чтения.
+При sc_ready=False:
+  - всё остаётся в памяти (локальная очередь триггеров для агента).
+"""
 
 from __future__ import annotations
 
@@ -25,6 +32,8 @@ class HybridStorage(IStorage):
         # soft_fail=False: ошибки записи в SC не глотаются (режим Docker / require SC)
         self._sc = ScMemoryStorage(ws_url=ws_url, soft_fail=soft_fail)
         self._sc_ready = False
+        # Локальная очередь триггеров (fallback, когда SC недоступен)
+        self._local_queue: list[InteractionEvent] = []
 
     async def connect_sc(self, retries: int = 1, delay_s: float = 1.0) -> bool:
         import asyncio
@@ -56,6 +65,12 @@ class HybridStorage(IStorage):
     def is_sc_ready(self) -> bool:
         return self._sc_ready
 
+    @property
+    def sc_storage(self) -> Optional[ScMemoryStorage]:
+        """Публичный доступ к SC-слою (для агента / диагностики)."""
+        return self._sc if self._sc_ready else None
+
+    # ------------------------------------------------------------------ UserModel
     async def get_user_model(self, user_id: str) -> Optional[UserModel]:
         local = await self._memory.get_user_model(user_id)
         if local:
@@ -72,6 +87,7 @@ class HybridStorage(IStorage):
         if self._sc_ready:
             await self._sc.save_user_model(model)
 
+    # ------------------------------------------------------------------ events
     async def append_event(self, event: InteractionEvent) -> None:
         await self._memory.append_event(event)
         if self._sc_ready:
@@ -97,3 +113,42 @@ class HybridStorage(IStorage):
         if self._sc_ready:
             return await self._sc.get_adaptation_history(user_id, limit)
         return local
+
+    # ------------------------------------------------------------------ trigger queue (SC-first)
+    async def enqueue_trigger_event(self, event: InteractionEvent) -> None:
+        """Запись события в БЗ + постановка в очередь триггер-агента."""
+        # Кэш в памяти всегда
+        await self._memory.append_event(event)
+        if self._sc_ready:
+            await self._sc.enqueue_trigger_event(event)
+            return
+        # Fallback: локальная очередь
+        if not any(e.id == event.id and e.user_id == event.user_id for e in self._local_queue):
+            self._local_queue.append(event)
+
+    async def get_pending_trigger_events(self, limit: int = 50) -> list[InteractionEvent]:
+        if self._sc_ready:
+            return await self._sc.get_pending_trigger_events(limit=limit)
+        return list(self._local_queue[: max(1, limit)])
+
+    async def complete_trigger_event(self, event: InteractionEvent) -> None:
+        if self._sc_ready:
+            await self._sc.complete_trigger_event(event)
+            return
+        self._local_queue = [
+            e for e in self._local_queue if not (e.id == event.id and e.user_id == event.user_id)
+        ]
+
+    async def fail_trigger_event(self, event: InteractionEvent, error: str) -> None:
+        if self._sc_ready:
+            await self._sc.fail_trigger_event(event, error)
+            return
+        self._local_queue = [
+            e for e in self._local_queue if not (e.id == event.id and e.user_id == event.user_id)
+        ]
+        logger.warning(
+            "HybridStorage: local trigger fail user=%s event=%s: %s",
+            event.user_id,
+            event.id,
+            error,
+        )
