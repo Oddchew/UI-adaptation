@@ -105,22 +105,41 @@ for relative in \
     non_subject_domain_concepts \
     subject_domain_of_fixed_search_strategy_templates \
     subject_domain_of_scp_language \
-    ui_editor_model \
     ui_menu
 do
     copy_tree_contents "$KNOWLEDGE_BASE/$relative" "$DEMO_SOURCES/$relative"
 done
 
-copy_tree_contents "$REPO_ROOT/sc" "$DEMO_SOURCES/ui_adaptation"
+# ui_editor_model: upstream ostis-example-app may not ship this tree.
+# Prefer overlay from this repo; fall back to upstream path when present.
+EDITOR_MODEL_DIR="$DEMO_SOURCES/ui_editor_model"
+mkdir -p "$EDITOR_MODEL_DIR"
+if [[ -d "$KNOWLEDGE_BASE/ui_editor_model" ]]; then
+    copy_tree_contents "$KNOWLEDGE_BASE/ui_editor_model" "$EDITOR_MODEL_DIR"
+fi
+if [[ -d "$REPO_ROOT/integration/kb/overlay/ui_editor_model" ]]; then
+    copy_tree_contents \
+        "$REPO_ROOT/integration/kb/overlay/ui_editor_model" \
+        "$EDITOR_MODEL_DIR"
+elif [[ -f "$UPSTREAM_ROOT/ostis-ui-editor/docs/abstract_ui_model.scs" ]]; then
+    cp -f "$UPSTREAM_ROOT/ostis-ui-editor/docs/abstract_ui_model.scs" \
+        "$EDITOR_MODEL_DIR/abstract_ui_model.scs"
+else
+    echo "Required UI model sources are missing under integration/kb/overlay/ui_editor_model" >&2
+    exit 1
+fi
 
-cp -f "$REPO_ROOT/integration/kb/overlay/ui_editor_model/abstract_ui_model.scs" \
-    "$DEMO_SOURCES/ui_editor_model/abstract_ui_model.scs"
-cp -f "$REPO_ROOT/integration/kb/overlay/ui_editor_model/editor_accessibility.scs" \
-    "$DEMO_SOURCES/ui_editor_model/editor_accessibility.scs"
+copy_tree_contents "$REPO_ROOT/sc" "$DEMO_SOURCES/ui_adaptation"
 
 copy_tree_contents \
     "$REPO_ROOT/integration/kb/examples/subject_domain_of_python_tutor" \
     "$DEMO_SOURCES/examples/subject_domain_of_python_tutor"
+
+if [[ -f "$REPO_ROOT/integration/kb/examples/editor_login_interface.scs" ]]; then
+    mkdir -p "$DEMO_SOURCES/examples"
+    cp -f "$REPO_ROOT/integration/kb/examples/editor_login_interface.scs" \
+        "$DEMO_SOURCES/examples/editor_login_interface.scs"
+fi
 
 EDITOR_PATH="$UPSTREAM_ROOT/ostis-ui-editor"
 bash "$REPO_ROOT/scripts/apply_editor_overlay.sh" "$EDITOR_PATH"
