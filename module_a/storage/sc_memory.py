@@ -219,20 +219,13 @@ class ScMemoryStorage(IStorage):
         raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
         if len(raw) > 500_000:
             raise ValueError('SC payload exceeds 500000 characters')
-        old = self._search_links(marker)
-        if len(old) > 1:
-            raise RuntimeError('ambiguous SC marker')
+        old = self._json_marker(marker)
         if old:
-            payload_links = self._payload_links(old[0])
-            if len(payload_links) > 1:
-                raise RuntimeError('ambiguous SC payload')
-            if payload_links:
-                self._set_link_string(payload_links[0], raw)
-                self._payload_by_marker[marker] = payload_links[0]
-                return [old[0], payload_links[0]]
-            marker_addr = old[0]
-        else:
-            marker_addr = self._create_string_link(marker)
+            marker_addr, payload_addr = old
+            self._set_link_string(payload_addr, raw)
+            self._payload_by_marker[marker] = payload_addr
+            return [marker_addr, payload_addr]
+        marker_addr = self._create_string_link(marker)
         payload_addr = self._create_string_link(raw)
         from sc_client.client import generate_elements
         from sc_client.constants import sc_type
@@ -252,6 +245,26 @@ class ScMemoryStorage(IStorage):
         template.triple(marker_addr, sc_type.VAR_PERM_POS_ARC, sc_type.VAR_NODE_LINK >> '_payload')
         return [row.get('_payload') for row in search_by_template(template)]
 
+    def _json_marker(self, marker: str) -> tuple[Any, Any] | None:
+        """Find the marker link whose outgoing payload contains this JSON record."""
+        matches: list[tuple[Any, Any]] = []
+        for marker_addr in self._search_links(marker):
+            payloads = self._payload_links(marker_addr)
+            if len(payloads) > 1:
+                raise RuntimeError('ambiguous SC payload')
+            if not payloads:
+                continue
+            data = self._get_link_data(payloads[0])
+            try:
+                payload = json.loads(data) if data else None
+            except json.JSONDecodeError:
+                continue
+            if isinstance(payload, dict) and payload.get('__marker__') == marker:
+                matches.append((marker_addr, payloads[0]))
+        if len(matches) > 1:
+            raise RuntimeError('ambiguous SC marker')
+        return matches[0] if matches else None
+
     def _read_json_by_marker(self, marker: str) -> Optional[dict[str, Any]]:
         # 1) локальный индекс (тот же процесс / тот же storage)
         addr = self._payload_by_marker.get(marker)
@@ -266,22 +279,17 @@ class ScMemoryStorage(IStorage):
                     pass
 
         # 2) marker-link существует?
-        marker_links = self._search_links(marker)
-        if not marker_links and addr is None:
+        stored_marker = self._json_marker(marker)
+        if stored_marker is None and addr is None:
             return None
-
-        if len(marker_links) != 1:
-            raise RuntimeError('ambiguous SC marker')
-        payloads = self._payload_links(marker_links[0])
-        if not payloads:
+        if stored_marker is None:
             return None
-        if len(payloads) != 1:
-            raise RuntimeError('ambiguous SC payload')
-        data = self._get_link_data(payloads[0])
+        _, payload_addr = stored_marker
+        data = self._get_link_data(payload_addr)
         obj = json.loads(data) if data else None
         if not isinstance(obj, dict) or obj.get('__marker__') != marker:
             raise RuntimeError('SC payload marker mismatch')
-        self._payload_by_marker[marker] = payloads[0]
+        self._payload_by_marker[marker] = payload_addr
         return obj
 
     def _keynode(self, identifier: str) -> Any:
@@ -297,23 +305,27 @@ class ScMemoryStorage(IStorage):
         self._keynodes[identifier] = addresses[0]
         return addresses[0]
 
-    def _event_node(self, marker_addr: Any) -> Any | None:
+    def _event_node(self, marker: str) -> Any | None:
         from sc_client.client import search_by_template
         from sc_client.constants import sc_type
         from sc_client.models import ScTemplate
 
-        template = ScTemplate()
-        template.quintuple(
-            sc_type.VAR_NODE >> "_event",
-            sc_type.VAR_COMMON_ARC,
-            marker_addr,
-            sc_type.VAR_PERM_POS_ARC,
-            self._keynode("nrel_event_marker"),
-        )
-        rows = search_by_template(template)
-        if len(rows) > 1:
+        event_nodes: dict[str, Any] = {}
+        for marker_link in self._search_links(marker):
+            template = ScTemplate()
+            template.quintuple(
+                sc_type.VAR_NODE >> "_event",
+                sc_type.VAR_COMMON_ARC,
+                marker_link,
+                sc_type.VAR_PERM_POS_ARC,
+                self._keynode("nrel_event_marker"),
+            )
+            for row in search_by_template(template):
+                event_node = row.get("_event")
+                event_nodes[str(event_node)] = event_node
+        if len(event_nodes) > 1:
             raise RuntimeError("ambiguous semantic event marker")
-        return rows[0].get("_event") if rows else None
+        return next(iter(event_nodes.values()), None)
 
     def _create_semantic_relation(self, owner: Any, relation: str, value: str) -> None:
         from sc_client.client import generate_elements
@@ -341,11 +353,10 @@ class ScMemoryStorage(IStorage):
         from sc_client.constants import sc_type
         from sc_client.models import ScConstruction
 
-        marker_links = self._search_links(marker)
-        if len(marker_links) != 1:
+        stored_marker = self._json_marker(marker)
+        if stored_marker is None:
             raise RuntimeError("event SC marker is missing or ambiguous")
-        marker_addr = marker_links[0]
-        event_node = self._event_node(marker_addr)
+        event_node = self._event_node(marker)
         if event_node is not None:
             return event_node
 
@@ -416,10 +427,10 @@ class ScMemoryStorage(IStorage):
         from sc_client.models import ScConstruction, ScLinkContent, ScLinkContentType, ScTemplate
 
         marker = self._marker_event(user_id, event_id)
-        marker_links = self._search_links(marker)
-        if len(marker_links) != 1:
+        stored_marker = self._json_marker(marker)
+        if stored_marker is None:
             raise RuntimeError("event SC marker is missing or ambiguous")
-        event_node = self._event_node(marker_links[0])
+        event_node = self._event_node(marker)
         if event_node is None:
             raise RuntimeError("semantic SC event does not exist")
 
@@ -528,8 +539,8 @@ class ScMemoryStorage(IStorage):
         self._ensure()
         self._set_event_processing_status(event.user_id, event.id, "failed")
         marker = self._marker_event(event.user_id, event.id)
-        marker_links = self._search_links(marker)
-        event_node = self._event_node(marker_links[0]) if len(marker_links) == 1 else None
+        stored_marker = self._json_marker(marker)
+        event_node = self._event_node(marker) if stored_marker else None
         if event_node is None:
             raise RuntimeError("semantic SC event does not exist")
         self._write_or_update_event_relation(event_node, "nrel_event_processing_error", error[:500])
