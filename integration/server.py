@@ -2,13 +2,13 @@
 """
 HTTP-сервер адаптации UI через OSTIS SC (БЗ).
 
-Поток (только через базу знаний при MODULE_A_USE_SC=1):
-  UI action → POST /api/event
-    → запись InteractionEvent в SC (граф + очередь триггеров)
+Поток редакторских событий:
+  React editor → typed SC event graph + pending queue in sc-memory
     → ScEventTriggerAgent читает очередь из SC
     → Module A обновляет модель пользователя (SC)
-    → PackageAtoB → Module B (правила из SC catalog / JSON)
-    → CommandBtoC → Module C → модель интерфейса в SC + browser runtime
+    → PackageAtoB → Module B (актуальные правила из SC-графов)
+    → CommandBtoC → Module C → модель интерфейса в SC
+    → SC HTML translator обновляет представление
 
 Переменные:
   MODULE_A_USE_SC=1  MODULE_B_USE_SC=1  MODULE_C_USE_SC=1
@@ -77,6 +77,9 @@ HOST = os.environ.get("MODULE_A_HOST", "127.0.0.1")
 SC_WS = os.environ.get("SC_WS_URL", "ws://127.0.0.1:8090/ws_json")
 USE_SC = os.environ.get("MODULE_A_USE_SC", "1") not in ("0", "false", "False")
 USE_SC_C = os.environ.get("MODULE_C_USE_SC", "1") not in ("0", "false", "False")
+USE_SC_HTML_TRANSLATOR = os.environ.get(
+    "MODULE_C_USE_HTML_TRANSLATOR", "0"
+) not in ("0", "false", "False")
 USE_SC_B = os.environ.get("MODULE_B_USE_SC", "1" if USE_SC else "0") not in (
     "0",
     "false",
@@ -92,7 +95,6 @@ _shared_default = "1" if USE_SC_C else "0"
 USE_SC_SHARED_SESSION_MODEL = os.environ.get(
     "MODULE_C_ALLOW_SHARED_SESSION_MODEL", _shared_default
 ) not in ("0", "false", "False")
-RULES_PATH = os.environ.get("ADAPTATION_RULES", "").strip()
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
 GROQ_TRANSCRIPTION_MODEL = "whisper-large-v3-turbo"
 MAX_GROQ_AUDIO_BYTES = 20 * 1024 * 1024
@@ -110,6 +112,7 @@ _ready = False
 _sc_ok = False
 _sc_c_ok = False
 _sc_trigger_agent: Optional[ScEventTriggerAgent] = None
+_interface_sync_locks: dict[str, asyncio.Lock] = {}
 
 
 class BrowserRuntime:
@@ -148,6 +151,11 @@ async def _bootstrap() -> None:
     global _module_a, _module_b, _module_c, _ready, _sc_ok, _sc_c_ok
     global _runtime, _browser, _repository, _sc_trigger_agent
 
+    if USE_SC_HTML_TRANSLATOR and not USE_SC_C:
+        raise RuntimeError(
+            "MODULE_C_USE_HTML_TRANSLATOR requires MODULE_C_USE_SC=1"
+        )
+
     cfg = ModuleAConfig(
         COLD_START_THRESHOLD=2,
         ERROR_RATE_THRESHOLD=0.25,
@@ -174,41 +182,37 @@ async def _bootstrap() -> None:
 
     _module_a = ModuleA(storage, cfg)
 
-    # Rules: ADAPTATION_RULES path > SC catalog > rules_default.json > DEFAULT_RULES
-    rules_src: Any = RULES_PATH if RULES_PATH else None
-    if rules_src:
-        print(f"[module-b] rules file: {rules_src}")
-        _module_b = ModuleB(rules=rules_src)
+    # Rules are read from typed SC graphs. On an empty KB, seed the built-in
+    # declarative defaults as SC graphs, then read them back through the same path.
+    sc_rules = None
+    if USE_SC_B and _sc_ok:
+        try:
+            from module_b import load_rules_from_sc, seed_default_rules_to_sc
+
+            sc_rules = await load_rules_from_sc(SC_WS, soft_fail=not SC_REQUIRE)
+            if not sc_rules:
+                seed_src = ModuleB().rules
+                if await seed_default_rules_to_sc(
+                    seed_src, SC_WS, soft_fail=not SC_REQUIRE
+                ):
+                    sc_rules = await load_rules_from_sc(
+                        SC_WS, soft_fail=not SC_REQUIRE
+                    )
+                    if sc_rules:
+                        print(f"[module-b] seeded {len(sc_rules)} SC rule graphs")
+        except Exception as exc:
+            print(f"[module-b] SC rule graph load failed: {exc}")
+            if SC_REQUIRE:
+                raise
+
+    if sc_rules is not None:
+        _module_b = ModuleB(rules=sc_rules)
+        print(f"[module-b] rules from SC graphs: {len(sc_rules)}")
+    elif SC_REQUIRE and USE_SC_B:
+        raise RuntimeError("Module B has no readable adaptation rule graphs in SC")
     else:
-        sc_rules = None
-        if USE_SC_B and _sc_ok:
-            try:
-                from module_b import load_rules_from_sc, seed_default_rules_to_sc
-
-                sc_rules = await load_rules_from_sc(SC_WS, soft_fail=not SC_REQUIRE)
-                if not sc_rules:
-                    default_json = ROOT / "module_b" / "rules_default.json"
-                    seed_src = ModuleB(
-                        rules=str(default_json) if default_json.is_file() else None
-                    ).rules
-                    if await seed_default_rules_to_sc(seed_src, SC_WS, soft_fail=True):
-                        sc_rules = seed_src
-                        print(f"[module-b] seeded {len(sc_rules)} rules to SC catalog")
-            except Exception as exc:
-                print(f"[module-b] SC rules load failed, fallback: {exc}")
-                sc_rules = None
-        if sc_rules:
-            _module_b = ModuleB(rules=sc_rules)
-            print(f"[module-b] rules from SC: {len(sc_rules)}")
-        else:
-            default_json = ROOT / "module_b" / "rules_default.json"
-            if default_json.is_file():
-                rules_src = str(default_json)
-                print(f"[module-b] rules file: {rules_src}")
-            else:
-                print("[module-b] built-in DEFAULT_RULES")
-            _module_b = ModuleB(rules=rules_src)
-
+        _module_b = ModuleB()
+        print("[module-b] built-in defaults (non-SC development mode)")
     _repository = SQLiteRepository(
         os.environ.get("MODULE_C_DB", str(ROOT / "module_c.sqlite3"))
     )
@@ -216,7 +220,7 @@ async def _bootstrap() -> None:
         _repository.register("python_tutor_model", default_model())
 
     browser = BrowserRuntime()
-    _browser = browser
+    _browser = None if USE_SC_HTML_TRANSLATOR else browser
     _runtime = browser
     sc_writer = None
     if USE_SC_C:
@@ -230,16 +234,26 @@ async def _bootstrap() -> None:
             sc_writer = ExclusiveScWriter(adapter)
             _runtime = ScModelRuntime(
                 adapter,
-                browser,
+                None if USE_SC_HTML_TRANSLATOR else browser,
                 writer=sc_writer,
                 allow_shared_session_model=USE_SC_SHARED_SESSION_MODEL,
             )
-            print(
-                f"[module-c] SC writer enabled ({SC_WS}), "
-                f"shared_session_model={USE_SC_SHARED_SESSION_MODEL}"
-            )
+            if USE_SC_HTML_TRANSLATOR:
+                print(
+                    f"[module-c] KB-only SC writer enabled ({SC_WS}); "
+                    "HTML updates are delegated to the SC translator agent"
+                )
+            else:
+                print(
+                    f"[module-c] SC writer enabled ({SC_WS}), "
+                    f"shared_session_model={USE_SC_SHARED_SESSION_MODEL}"
+                )
         except Exception as exc:
             _sc_c_ok = False
+            if USE_SC_HTML_TRANSLATOR:
+                raise RuntimeError(
+                    f"SC HTML adaptation runtime could not connect to the KB: {exc}"
+                ) from exc
             print(f"[module-c] MODULE_C_USE_SC failed, browser only: {exc}")
             _runtime = browser
     else:
@@ -254,6 +268,10 @@ async def _bootstrap() -> None:
     _module_b.set_version_provider(_module_c.active_version)
 
     async def on_cmd(cmd):
+        # SC remains authoritative if the editor saved the interface after the
+        # event was first recorded. Refresh the adaptation snapshot immediately
+        # before applying a command so a stale command is rejected by version.
+        await _ensure_interface(cmd.interface_id)
         return await _module_c.apply(cmd)
 
     _module_b.set_command_handler(on_cmd)
@@ -271,6 +289,18 @@ async def _bootstrap() -> None:
     asyncio.create_task(retry_outcomes())
 
     async def on_pkg(pkg):
+        # Refresh the active rule set from SC for every package, so edits made
+        # in the knowledge base take effect without restarting adaptation.
+        if USE_SC_B and _sc_ok:
+            from module_b import load_rules_from_sc
+
+            current_rules = await load_rules_from_sc(
+                SC_WS, soft_fail=not SC_REQUIRE
+            )
+            if current_rules is not None:
+                _module_b.set_rules(current_rules)
+            elif SC_REQUIRE:
+                raise RuntimeError("Module B could not refresh rules from SC")
         _packages.append(
             {
                 "trigger": pkg.trigger.value,
@@ -329,24 +359,76 @@ def _start_async_loop() -> None:
         time.sleep(0.05)
 
 
+def _model_fingerprint(model: dict[str, Any]) -> str:
+    components = sorted(
+        (
+            {
+                "id": component.get("id"),
+                "typeId": component.get("typeId"),
+                "props": component.get("props", {}),
+            }
+            for component in model.get("components", [])
+        ),
+        key=lambda component: str(component["id"]),
+    )
+    links = sorted(
+        (
+            {
+                "kind": link.get("kind"),
+                "sourceId": link.get("sourceId"),
+                "targetId": link.get("targetId"),
+            }
+            for link in model.get("links", [])
+        ),
+        key=lambda link: (
+            str(link["kind"]), str(link["sourceId"]), str(link["targetId"])
+        ),
+    )
+    return json.dumps(
+        {
+            "id": model.get("id"),
+            "title": model.get("title"),
+            "components": components,
+            "links": links,
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        default=str,
+    )
+
+
 async def _ensure_interface(interface_id: str) -> None:
     if not isinstance(interface_id, str) or not interface_id.strip():
         raise ValueError("interface_id_required")
     if _repository is None:
         raise RuntimeError("repository_not_ready")
-    current = await _repository.current(interface_id)
-    if current:
-        model = current[1]
-    else:
+    lock = _interface_sync_locks.setdefault(interface_id, asyncio.Lock())
+    async with lock:
+        current = await _repository.current(interface_id)
         adapter = getattr(_runtime, "model_adapter", None) if USE_SC_C else None
-        if adapter is None:
+        if adapter is not None:
+            model = await adapter.read_model(interface_id)
+            if current is None:
+                _repository.register(interface_id, model)
+            elif _model_fingerprint(current[1]) != _model_fingerprint(model):
+                await _repository.commit(
+                    interface_id,
+                    current[0],
+                    model,
+                    {
+                        "source": "sc-memory",
+                        "kind": "external_model_sync",
+                        "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    },
+                )
+        elif current is None:
             raise KeyError(f"unknown interface: {interface_id}")
-        model = await adapter.read_model(interface_id)
-        _repository.register(interface_id, model)
-    allowed = dict(_module_c.policy.allowed)
-    for component in model["components"]:
-        allowed[component["id"]] = set(ADAPTABLE_PROPERTIES)
-    _module_c.policy = AdaptationPolicy(allowed)
+        else:
+            model = current[1]
+        allowed = dict(_module_c.policy.allowed)
+        for component in model["components"]:
+            allowed[component["id"]] = set(ADAPTABLE_PROPERTIES)
+        _module_c.policy = AdaptationPolicy(allowed)
 
 
 def _json(handler: BaseHTTPRequestHandler, code: int, payload: Any) -> None:
@@ -367,52 +449,6 @@ def _read_json(handler: BaseHTTPRequestHandler) -> dict:
     if not raw:
         return {}
     return json.loads(raw.decode("utf-8"))
-
-
-def _editor_accessibility_state(user_id: str) -> dict[str, Any]:
-    if _module_a is None:
-        raise RuntimeError("Module A is not ready")
-    if not _sc_ok:
-        raise RuntimeError("SC storage is not connected")
-
-    async def read_state():
-        model = await _module_a.get_user_model(user_id)
-        events = await _module_a._storage.get_events(user_id, limit=500)
-        return model, events
-
-    model, events = _run(read_state())
-    theme: Any = "light"
-    if model and model.preferences.theme:
-        preference = model.preferences.theme
-        theme = getattr(preference, "value", preference)
-        if theme not in ("light", "dark"):
-            theme = "light"
-
-    latest: dict[str, InteractionEvent] = {}
-    for event in sorted(events, key=lambda item: item.timestamp):
-        if (
-            event.interface_id == "ostis_ui_editor"
-            and event.event_type == EventType.MANUAL_OVERRIDE
-            and event.property in ("speech_enabled", "voice_target")
-        ):
-            latest[event.property] = event
-
-    speech_event = latest.get("speech_enabled")
-    target_event = latest.get("voice_target")
-    voice_target = target_event.new_value if target_event else None
-    if not isinstance(voice_target, str) or not voice_target:
-        voice_target = None
-    return {
-        "theme": theme,
-        "speech_enabled": bool(speech_event.new_value) if speech_event else False,
-        "voice_target": voice_target,
-    }
-
-
-class GroqTranscriptionError(RuntimeError):
-    def __init__(self, status_code: int, message: str):
-        super().__init__(message)
-        self.status_code = status_code
 
 
 def _read_limited_json(handler: BaseHTTPRequestHandler, limit: int) -> dict[str, Any]:
@@ -497,27 +533,6 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
 
-        if path == "/api/editor/state":
-            user_id = (qs.get("user_id") or ["student_demo_replay"])[0]
-            if not _ready or _module_a is None:
-                _json(self, 503, {"ok": False, "error": "not ready"})
-                return
-            if not _sc_ok:
-                _json(self, 503, {"ok": False, "error": "SC storage is not connected"})
-                return
-            try:
-                state = _editor_accessibility_state(user_id)
-                _json(self, 200, {
-                    "ok": True,
-                    "source": "sc-memory",
-                    "user_id": user_id,
-                    "groq_transcription_available": bool(GROQ_API_KEY),
-                    "state": state,
-                })
-            except Exception as exc:
-                _json(self, 502, {"ok": False, "error": str(exc)})
-            return
-
         if path == "/api/events":
             user_id = (qs.get("user_id") or ["demo"])[0]
             limit = int((qs.get("limit") or ["50"])[0])
@@ -549,7 +564,7 @@ class Handler(BaseHTTPRequestHandler):
             user_id = (qs.get("user_id") or ["demo"])[0]
             session_id = (qs.get("session_id") or ["default"])[0]
             if _browser is None:
-                _json(self, 503, {"error": "not_ready"})
+                _json(self, 410, {"error": "browser_runtime_disabled"})
                 return
             _json(self, 200, {"commands": _browser.commands(user_id, session_id)})
             return
@@ -613,129 +628,17 @@ class Handler(BaseHTTPRequestHandler):
                 _json(self, 502, {"ok": False, "error": str(exc)})
             return
 
-        if path == "/api/editor/event":
-            if not _ready or _module_a is None:
-                _json(self, 503, {"ok": False, "error": "not ready"})
-                return
-            if not _sc_ok:
-                _json(self, 503, {"ok": False, "error": "SC storage is not connected"})
-                return
-            try:
-                data = _read_limited_json(self, 8192)
-            except (ValueError, json.JSONDecodeError, UnicodeDecodeError, OverflowError) as exc:
-                _json(self, 400, {"ok": False, "error": str(exc)})
-                return
-
-            property_name = data.get("property")
-            value = data.get("new_value")
-            if property_name not in ("theme", "speech_enabled", "voice_target"):
-                _json(self, 400, {"ok": False, "error": "unsupported editor preference"})
-                return
-            if data.get("interface_id", "ostis_ui_editor") != "ostis_ui_editor":
-                _json(self, 400, {"ok": False, "error": "invalid interface_id"})
-                return
-            if property_name == "theme" and value not in ("light", "dark"):
-                _json(self, 400, {"ok": False, "error": "theme must be light or dark"})
-                return
-            if property_name == "speech_enabled" and not isinstance(value, bool):
-                _json(self, 400, {"ok": False, "error": "speech_enabled must be boolean"})
-                return
-            if property_name == "voice_target" and (
-                not isinstance(value, str) or len(value) > 512
-            ):
-                _json(self, 400, {"ok": False, "error": "voice_target must be a string up to 512 characters"})
-                return
-
-            user_id = str(data.get("user_id") or "student_demo_replay")
-            session_id = str(data.get("session_id") or "") or None
-            try:
-                previous = _editor_accessibility_state(user_id)
-                event = InteractionEvent(
-                    id="e_" + uuid.uuid4().hex[:12],
-                    user_id=user_id,
-                    interface_id="ostis_ui_editor",
-                    timestamp=str(data.get("timestamp") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())),
-                    event_type=EventType.MANUAL_OVERRIDE,
-                    session_id=session_id,
-                    element_id="editor_accessibility_controls",
-                    action_id="editor_set_" + property_name,
-                    property=property_name,
-                    old_value=previous.get(property_name),
-                    new_value=value,
-                )
-                _run(_ensure_interface(event.interface_id))
-                _run(_submit_event(event))
-                state = _editor_accessibility_state(user_id)
-                expected = None if property_name == "voice_target" and value == "" else value
-                if state.get(property_name) != expected:
-                    raise RuntimeError("SC did not confirm the saved preference")
-                _json(self, 200, {
-                    "ok": True,
-                    "source": "sc-memory",
-                    "event_id": event.id,
-                    "state": state,
-                })
-            except (ValueError, KeyError) as exc:
-                _json(self, 404, {"ok": False, "error": str(exc)})
-            except Exception as exc:
-                _json(self, 502, {"ok": False, "error": str(exc)})
-            return
-
-        if path == "/api/editor/interaction":
-            if not _ready or _module_a is None:
-                _json(self, 503, {"ok": False, "error": "not ready"})
-                return
-            if not _sc_ok or _sc_trigger_agent is None:
-                _json(self, 503, {"ok": False, "error": "SC trigger agent is not connected"})
-                return
-            try:
-                data = _read_limited_json(self, 8192)
-            except (ValueError, json.JSONDecodeError, UnicodeDecodeError, OverflowError) as exc:
-                _json(self, 400, {"ok": False, "error": str(exc)})
-                return
-
-            label = data.get("element_label")
-            action_id = data.get("action_id")
-            allowed_actions = (
-                "click_control", "select_component", "select_library_type",
-                "select_option", "toggle_library_group",
-            )
-            if not isinstance(label, str) or not label.strip() or len(label) > 200:
-                _json(self, 400, {"ok": False, "error": "element_label must be 1-200 characters"})
-                return
-            if action_id not in allowed_actions:
-                _json(self, 400, {"ok": False, "error": "unsupported action_id"})
-                return
-            event = InteractionEvent(
-                id="e_" + uuid.uuid4().hex[:12],
-                user_id=str(data.get("user_id") or "student_demo_replay"),
-                interface_id="ostis_ui_editor",
-                timestamp=str(data.get("timestamp") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())),
-                event_type=EventType.UI_INTERACTION,
-                session_id=str(data.get("session_id") or "") or None,
-                element_id=data.get("element_id") if isinstance(data.get("element_id"), str) else None,
-                element_label=label.strip(),
-                element_type=data.get("element_type") if isinstance(data.get("element_type"), str) else None,
-                region=data.get("region") if isinstance(data.get("region"), str) else None,
-                action_id=action_id,
-                message=data.get("announcement") if isinstance(data.get("announcement"), str) else None,
-            )
-            try:
-                _run(_ensure_interface(event.interface_id))
-                _run(_submit_event(event))
-                _json(self, 200, {
-                    "ok": True,
-                    "source": "sc-memory",
-                    "event_id": event.id,
-                    "processing_status": "processed",
-                })
-            except (ValueError, KeyError) as exc:
-                _json(self, 404, {"ok": False, "error": str(exc), "event_id": event.id})
-            except Exception as exc:
-                _json(self, 502, {"ok": False, "error": str(exc), "event_id": event.id})
-            return
-
         if path == "/api/event":
+            if USE_SC and SC_REQUIRE:
+                _json(
+                    self,
+                    410,
+                    {
+                        "error": "event_ingress_disabled",
+                        "message": "The editor writes interaction events directly to SC-memory.",
+                    },
+                )
+                return
             data = _read_json(self)
             try:
                 et = data.get("event_type") or data.get("type") or "ui_interaction"
@@ -811,7 +714,10 @@ class Handler(BaseHTTPRequestHandler):
             data = _read_json(self)
             token = data.get("token")
             success = bool(data.get("success", True))
-            if _browser is None or not token:
+            if _browser is None:
+                _json(self, 410, {"error": "browser_runtime_disabled"})
+                return
+            if not token:
                 _json(self, 400, {"error": "bad_ack"})
                 return
             _browser.acknowledge(token, success)

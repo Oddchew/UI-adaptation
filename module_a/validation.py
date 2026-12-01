@@ -72,12 +72,18 @@ def validate_interaction_event(
         ("element_type", 100),
         ("region", 100),
         ("action_id", 100),
+        ("target_interface_id", 256),
+        ("target_element_id", 256),
+        ("target_scope", 32),
+        ("target_label", 200),
     ):
         value = getattr(event, field_name)
         if value is not None:
             if not isinstance(value, str):
                 raise ValidationError(f"{field_name} must be a string", field_name)
             setattr(event, field_name, value[:max_length])
+    if event.target_scope not in (None, "canvas", "tree", "chrome"):
+        raise ValidationError("target_scope is not supported", "target_scope")
 
     event.id = str(event.id).strip()
     event.user_id = str(event.user_id).strip()

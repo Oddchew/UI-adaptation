@@ -262,15 +262,17 @@ class ScUiModelAdapter:
 
 
 class ScModelRuntime:
-    """Apply one UI property in SC via ExclusiveScWriter, then confirm with a renderer.
+    """Apply one UI property in SC via ExclusiveScWriter.
 
     A scoped request requires a resolver for an existing per-session SC model
-    and a renderer that accepts user_id and session_id.
+    when the caller uses isolated models. A renderer is optional: in KB-driven
+    mode, translator agents regenerate the HTML representation from SC instead
+    of asking a browser to apply the model directly.
     """
     def __init__(
         self,
         model_adapter: ScUiModelAdapter,
-        renderer: Any,
+        renderer: Any | None,
         scope_resolver=None,
         writer: Any = None,
         allow_shared_session_model: bool = False,
@@ -289,11 +291,15 @@ class ScModelRuntime:
         self._lock = asyncio.Lock()
 
     def commands(self, user_id, session_id):
-        """Expose the renderer's pending browser commands to the HTTP bridge."""
+        """Expose browser commands only when the legacy renderer is configured."""
+        if self.renderer is None:
+            return []
         return self.renderer.commands(user_id, session_id)
 
     def acknowledge(self, token, success):
-        """Forward browser confirmation to the renderer waiting for activation."""
+        """Forward browser confirmation only in legacy renderer mode."""
+        if self.renderer is None:
+            return False
         return self.renderer.acknowledge(token, success)
 
     async def activate(self, interface_id: str, model: dict, *, user_id=None, session_id=None) -> None:
@@ -307,9 +313,10 @@ class ScModelRuntime:
                     raise ScModelError('SC session-specific model is unavailable')
             elif not self.allow_shared_session_model:
                 raise ScModelError('SC session-specific model routing is not configured')
-            parameters = inspect.signature(self.renderer.activate).parameters
-            if 'session_id' not in parameters or 'user_id' not in parameters:
-                raise ScModelError('renderer does not support session routing')
+            if self.renderer is not None:
+                parameters = inspect.signature(self.renderer.activate).parameters
+                if 'session_id' not in parameters or 'user_id' not in parameters:
+                    raise ScModelError('renderer does not support session routing')
         debug = os.environ.get("UI_RUNTIME_DEBUG") == "1"
         started = time.monotonic()
         if debug:
@@ -387,37 +394,38 @@ class ScModelRuntime:
                     raise ScModelError(f'SC write failed: {result.error}')
                 if result.error != 'no_change_required':
                     rollback = (component_id, key, old, new)
-            try:
-                if debug:
-                    print(
-                        "[debug][SC_RUNTIME] renderer_start",
-                        "elapsed_ms=", int((time.monotonic() - started) * 1000),
-                        flush=True,
-                    )
-                if session_id:
-                    await self.renderer.activate(interface_id, model, user_id=user_id, session_id=session_id)
-                else:
-                    await self.renderer.activate(interface_id, model)
-                if debug:
-                    print(
-                        "[debug][SC_RUNTIME] renderer_done",
-                        "elapsed_ms=", int((time.monotonic() - started) * 1000),
-                        flush=True,
-                    )
-            except Exception as render_error:
-                if rollback is not None:
-                    component_id, key, old, new = rollback
-                    rollback_result = await self.writer.apply(
-                        interface_id=physical_id,
-                        component_id=component_id,
-                        property=key,
-                        expected=new,
-                        new_value=old,
-                        request_id=f'{request_id}:rollback',
-                        expected_version=result.new_version,
-                    )
-                    if not rollback_result.ok:
-                        raise ScModelError(
-                            f'renderer failed and SC rollback failed; recovery required: {rollback_result.error}'
-                        ) from render_error
-                raise ScModelError('renderer failed; SC update was rolled back') from render_error
+            if self.renderer is not None:
+                try:
+                    if debug:
+                        print(
+                            "[debug][SC_RUNTIME] renderer_start",
+                            "elapsed_ms=", int((time.monotonic() - started) * 1000),
+                            flush=True,
+                        )
+                    if session_id:
+                        await self.renderer.activate(interface_id, model, user_id=user_id, session_id=session_id)
+                    else:
+                        await self.renderer.activate(interface_id, model)
+                    if debug:
+                        print(
+                            "[debug][SC_RUNTIME] renderer_done",
+                            "elapsed_ms=", int((time.monotonic() - started) * 1000),
+                            flush=True,
+                        )
+                except Exception as render_error:
+                    if rollback is not None:
+                        component_id, key, old, new = rollback
+                        rollback_result = await self.writer.apply(
+                            interface_id=physical_id,
+                            component_id=component_id,
+                            property=key,
+                            expected=new,
+                            new_value=old,
+                            request_id=f'{request_id}:rollback',
+                            expected_version=result.new_version,
+                        )
+                        if not rollback_result.ok:
+                            raise ScModelError(
+                                f'renderer failed and SC rollback failed; recovery required: {rollback_result.error}'
+                            ) from render_error
+                    raise ScModelError('renderer failed; SC update was rolled back') from render_error

@@ -8,8 +8,9 @@
   - при появлении события передаёт его в Module A;
   - после обработки выставляет nrel_event_processing_status = processed|failed.
 
-Правила адаптации формализованы в SC (concept_adaptation_rule) и/или JSON;
-Module B интерпретирует их после формирования PackageAtoB.
+Правила адаптации формализованы в SC (concept_adaptation_rule). Перед
+обработкой каждого пакета Module B перечитывает их из базы знаний; Python
+пока исполняет интерпретатор условий.
 """
 
 from __future__ import annotations
@@ -35,6 +36,9 @@ class ScEventTriggerAgent:
 
     async def start(self) -> None:
         if self._task is None:
+            recover = getattr(self.storage, "recover_processing_trigger_events", None)
+            if recover is not None:
+                await recover()
             self._task = asyncio.create_task(self._run(), name="sc-event-trigger-agent")
 
     async def stop(self) -> None:
@@ -90,6 +94,9 @@ class ScEventTriggerAgent:
                                 waiter.set_exception(RuntimeError(f"event processing failed: {exc}"))
                             self._failures.pop(key, None)
                         else:
+                            retry = getattr(self.storage, "retry_trigger_event", None)
+                            if retry is not None:
+                                await retry(event)
                             await asyncio.sleep(min(0.25 * attempts, 1.0))
                         continue
 

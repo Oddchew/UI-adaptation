@@ -1,8 +1,7 @@
 """Гибрид: InMemory + SC (приоритет записи/чтения через базу знаний OSTIS).
 
-При sc_ready=True:
-  - модели, события, история и очередь триггеров пишутся в SC;
-  - InMemory используется как локальный кэш / fallback чтения.
+При sc_ready=True события и очередь хранятся в SC-графах; профиль пользователя
+и история пока записываются в SC-link с JSON. InMemory остаётся кэшем процесса.
 При sc_ready=False:
   - всё остаётся в памяти (локальная очередь триггеров для агента).
 """
@@ -131,6 +130,10 @@ class HybridStorage(IStorage):
             return await self._sc.get_pending_trigger_events(limit=limit)
         return list(self._local_queue[: max(1, limit)])
 
+    async def recover_processing_trigger_events(self) -> None:
+        if self._sc_ready:
+            await self._sc.recover_processing_trigger_events()
+
     async def complete_trigger_event(self, event: InteractionEvent) -> None:
         if self._sc_ready:
             await self._sc.complete_trigger_event(event)
@@ -138,6 +141,13 @@ class HybridStorage(IStorage):
         self._local_queue = [
             e for e in self._local_queue if not (e.id == event.id and e.user_id == event.user_id)
         ]
+
+    async def retry_trigger_event(self, event: InteractionEvent) -> None:
+        if self._sc_ready:
+            await self._sc.retry_trigger_event(event)
+            return
+        if not any(e.id == event.id and e.user_id == event.user_id for e in self._local_queue):
+            self._local_queue.append(event)
 
     async def fail_trigger_event(self, event: InteractionEvent, error: str) -> None:
         if self._sc_ready:

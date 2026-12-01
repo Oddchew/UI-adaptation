@@ -1,8 +1,4 @@
-"""Модуль B — принятие решения об адаптации и формирование команды.
-
-Правила — декларативные (rule_schema / JSON из редактора).
-Встроенный DEFAULT_RULES = бывшие R1–R3.
-"""
+"""Module B evaluates declarative rules loaded from SC and emits commands."""
 
 from __future__ import annotations
 
@@ -90,7 +86,7 @@ class ModuleB:
         return list(self._rules)
 
     def set_rules(self, rules: RulesSource) -> None:
-        """Подменить набор правил (из редактора / JSON / списка)."""
+        """Replace active rules after they have been loaded from SC or code."""
         self._rules = _load_rules(rules)
 
     def set_command_handler(self, handler: CommandHandler) -> None:
@@ -209,6 +205,10 @@ class ModuleB:
             or (
                 rule.trigger.kind.value == "success_count"
                 and bool(rule.trigger.action_id)
+            )
+            or (
+                rule.trigger.kind.value == "event_pattern"
+                and rule.trigger.threshold >= 1
             )
             for rule in matched_rules
         )

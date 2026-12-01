@@ -79,6 +79,9 @@ nrel_event_timestamp
 nrel_event_id
 => nrel_main_idtf: [идентификатор события] (* <- lang_ru;; *);;
 
+nrel_event_schema_version
+=> nrel_main_idtf: [версия схемы события] (* <- lang_ru;; *);;
+
 nrel_event_type
 => nrel_main_idtf: [тип события] (* <- lang_ru;; *);;
 
@@ -90,6 +93,18 @@ nrel_event_element_type
 
 nrel_event_region
 => nrel_main_idtf: [область интерфейса события] (* <- lang_ru;; *);;
+
+nrel_event_target_interface
+=> nrel_main_idtf: [интерфейс цели голосового поиска] (* <- lang_ru;; *);;
+
+nrel_event_target_element
+=> nrel_main_idtf: [элемент цели голосового поиска] (* <- lang_ru;; *);;
+
+nrel_event_target_scope
+=> nrel_main_idtf: [область цели голосового поиска] (* <- lang_ru;; *);;
+
+nrel_event_target_label
+=> nrel_main_idtf: [название цели голосового поиска] (* <- lang_ru;; *);;
 
 nrel_event_marker
 => nrel_main_idtf: [маркер события] (* <- lang_ru;; *);;
@@ -106,6 +121,17 @@ nrel_event_message
 nrel_event_session
 => nrel_main_idtf:
 	[сессия события] (* <- lang_ru;; *);;
+
+nrel_event_session_node <- sc_node_non_role_relation;;
+nrel_session_has_event <- sc_node_non_role_relation;;
+nrel_event_previous <- sc_node_non_role_relation;;
+nrel_event_next <- sc_node_non_role_relation;;
+nrel_event_sequence_index <- sc_node_non_role_relation;;
+nrel_event_interface_node <- sc_node_non_role_relation;;
+nrel_event_element_node <- sc_node_non_role_relation;;
+nrel_event_target_interface_node <- sc_node_non_role_relation;;
+nrel_event_target_element_node <- sc_node_non_role_relation;;
+concept_ui_event_session <- sc_node_class;;
 
 nrel_error_code
 => nrel_main_idtf:

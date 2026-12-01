@@ -71,6 +71,33 @@ concept_trigger_kind_success_count
 concept_trigger_kind_event_count
 => nrel_main_idtf: [event_count] (* <- lang_en;; *); [счётчик событий] (* <- lang_ru;; *);;
 
+concept_trigger_kind_event_pattern
+=> nrel_main_idtf: [event_pattern] (* <- lang_en;; *); [совпадение с шаблоном события] (* <- lang_ru;; *);;
+
+concept_trigger_kind_event_sequence
+=> nrel_main_idtf: [event_sequence] (* <- lang_en;; *); [упорядоченная цепочка событий] (* <- lang_ru;; *);;
+
+concept_event_sequence_step
+=> nrel_main_idtf: [шаг цепочки событий] (* <- lang_ru;; *);
+<- sc_node_class;;
+
+nrel_trigger_sequence_step <- sc_node_non_role_relation;;
+nrel_sequence_position <- sc_node_non_role_relation;;
+nrel_sequence_event_type <- sc_node_non_role_relation;;
+nrel_sequence_interface_id <- sc_node_non_role_relation;;
+nrel_sequence_element_id <- sc_node_non_role_relation;;
+nrel_sequence_action_id <- sc_node_non_role_relation;;
+nrel_sequence_region <- sc_node_non_role_relation;;
+nrel_sequence_property <- sc_node_non_role_relation;;
+nrel_sequence_old_value <- sc_node_non_role_relation;;
+nrel_sequence_new_value <- sc_node_non_role_relation;;
+nrel_sequence_error_code <- sc_node_non_role_relation;;
+nrel_sequence_help_type <- sc_node_non_role_relation;;
+nrel_sequence_target_interface <- sc_node_non_role_relation;;
+nrel_sequence_target_element <- sc_node_non_role_relation;;
+nrel_sequence_target_scope <- sc_node_non_role_relation;;
+nrel_sequence_target_label <- sc_node_non_role_relation;;
+
 concept_trigger_kind_always
 => nrel_main_idtf: [always] (* <- lang_en;; *); [всегда] (* <- lang_ru;; *);;
 
@@ -94,6 +121,43 @@ nrel_trigger_element_id
 
 nrel_trigger_action_id
 => nrel_main_idtf: [действие триггера] (* <- lang_ru;; *);;
+
+nrel_trigger_event_type
+=> nrel_main_idtf: [тип события триггера] (* <- lang_ru;; *);;
+// Для event_pattern указывает SC-класс события, например concept_ui_interaction_event.
+
+nrel_trigger_interface_id
+=> nrel_main_idtf: [интерфейс события триггера] (* <- lang_ru;; *);;
+
+nrel_trigger_region
+=> nrel_main_idtf: [область события триггера] (* <- lang_ru;; *);;
+
+nrel_trigger_property
+=> nrel_main_idtf: [свойство события триггера] (* <- lang_ru;; *);;
+
+nrel_trigger_old_value
+=> nrel_main_idtf: [старое значение события триггера] (* <- lang_ru;; *);;
+
+nrel_trigger_new_value
+=> nrel_main_idtf: [новое значение события триггера] (* <- lang_ru;; *);;
+
+nrel_trigger_error_code
+=> nrel_main_idtf: [код ошибки события триггера] (* <- lang_ru;; *);;
+
+nrel_trigger_help_type
+=> nrel_main_idtf: [тип запроса помощи события триггера] (* <- lang_ru;; *);;
+
+nrel_trigger_target_interface
+=> nrel_main_idtf: [интерфейс цели события триггера] (* <- lang_ru;; *);;
+
+nrel_trigger_target_element
+=> nrel_main_idtf: [элемент цели события триггера] (* <- lang_ru;; *);;
+
+nrel_trigger_target_scope
+=> nrel_main_idtf: [область цели события триггера] (* <- lang_ru;; *);;
+
+nrel_trigger_target_label
+=> nrel_main_idtf: [название цели события триггера] (* <- lang_ru;; *);;
 
 nrel_trigger_require_no_success
 => nrel_main_idtf: [требовать отсутствие успеха] (* <- lang_ru;; *);;
@@ -157,7 +221,7 @@ concept_event_processing_status_recorded
 => nrel_main_idtf: [recorded] (* <- lang_en;; *); [записано] (* <- lang_ru;; *);;
 
 // -----------------------------------------------------------------------------
-// 3. НАБОР ПРАВИЛ (экземпляры = DEFAULT_RULES / rules_default.json)
+// 3. ДЕМОНСТРАЦИОННЫЕ ПРАВИЛА (основной runtime читает эти SC-графы)
 // -----------------------------------------------------------------------------
 
 // R1: показать подсказки после ≥2 ошибок
@@ -256,3 +320,64 @@ rule_R_collapse_history_on_help_without_check_action => nrel_action_target_eleme
 rule_R_collapse_history_on_help_without_check_action => nrel_action_property: [visible];;
 rule_R_collapse_history_on_help_without_check_action => nrel_action_old_value: [true];;
 rule_R_collapse_history_on_help_without_check_action => nrel_action_new_value: [false];;
+
+// R5: подсветить кнопку проверки после двух подряд неуспешных запусков.
+rule_R_highlight_repeated_failed_check
+<- concept_adaptation_rule;;
+rule_R_highlight_repeated_failed_check => nrel_rule_id: [R_highlight_repeated_failed_check];;
+rule_R_highlight_repeated_failed_check => nrel_rule_description: [Подсветить кнопку после двух подряд неуспешных проверок];;
+rule_R_highlight_repeated_failed_check => nrel_rule_priority: [1];;
+rule_R_highlight_repeated_failed_check => nrel_rule_enabled: [true];;
+
+rule_R_highlight_repeated_failed_check_trigger
+<- concept_rule_trigger;;
+rule_R_highlight_repeated_failed_check => nrel_rule_has_trigger: rule_R_highlight_repeated_failed_check_trigger;;
+rule_R_highlight_repeated_failed_check_trigger => nrel_trigger_kind: concept_trigger_kind_event_sequence;;
+rule_R_highlight_repeated_failed_check_trigger => nrel_trigger_threshold: [1];;
+rule_R_highlight_repeated_failed_check_trigger => nrel_trigger_op: concept_compare_op_gte;;
+
+rule_R_highlight_repeated_failed_check_step_1
+<- concept_event_sequence_step;;
+rule_R_highlight_repeated_failed_check_trigger => nrel_trigger_sequence_step: rule_R_highlight_repeated_failed_check_step_1;;
+rule_R_highlight_repeated_failed_check_step_1 => nrel_sequence_position: [1];;
+rule_R_highlight_repeated_failed_check_step_1 => nrel_sequence_event_type: concept_ui_interaction_event;;
+rule_R_highlight_repeated_failed_check_step_1 => nrel_sequence_interface_id: [python_education_interface];;
+rule_R_highlight_repeated_failed_check_step_1 => nrel_sequence_element_id: [btn_check];;
+rule_R_highlight_repeated_failed_check_step_1 => nrel_sequence_action_id: [action_check_solution];;
+
+rule_R_highlight_repeated_failed_check_step_2
+<- concept_event_sequence_step;;
+rule_R_highlight_repeated_failed_check_trigger => nrel_trigger_sequence_step: rule_R_highlight_repeated_failed_check_step_2;;
+rule_R_highlight_repeated_failed_check_step_2 => nrel_sequence_position: [2];;
+rule_R_highlight_repeated_failed_check_step_2 => nrel_sequence_event_type: concept_error_event;;
+rule_R_highlight_repeated_failed_check_step_2 => nrel_sequence_interface_id: [python_education_interface];;
+rule_R_highlight_repeated_failed_check_step_2 => nrel_sequence_element_id: [btn_check];;
+rule_R_highlight_repeated_failed_check_step_2 => nrel_sequence_action_id: [action_check_solution];;
+rule_R_highlight_repeated_failed_check_step_2 => nrel_sequence_error_code: [action_failed];;
+
+rule_R_highlight_repeated_failed_check_step_3
+<- concept_event_sequence_step;;
+rule_R_highlight_repeated_failed_check_trigger => nrel_trigger_sequence_step: rule_R_highlight_repeated_failed_check_step_3;;
+rule_R_highlight_repeated_failed_check_step_3 => nrel_sequence_position: [3];;
+rule_R_highlight_repeated_failed_check_step_3 => nrel_sequence_event_type: concept_ui_interaction_event;;
+rule_R_highlight_repeated_failed_check_step_3 => nrel_sequence_interface_id: [python_education_interface];;
+rule_R_highlight_repeated_failed_check_step_3 => nrel_sequence_element_id: [btn_check];;
+rule_R_highlight_repeated_failed_check_step_3 => nrel_sequence_action_id: [action_check_solution];;
+
+rule_R_highlight_repeated_failed_check_step_4
+<- concept_event_sequence_step;;
+rule_R_highlight_repeated_failed_check_trigger => nrel_trigger_sequence_step: rule_R_highlight_repeated_failed_check_step_4;;
+rule_R_highlight_repeated_failed_check_step_4 => nrel_sequence_position: [4];;
+rule_R_highlight_repeated_failed_check_step_4 => nrel_sequence_event_type: concept_error_event;;
+rule_R_highlight_repeated_failed_check_step_4 => nrel_sequence_interface_id: [python_education_interface];;
+rule_R_highlight_repeated_failed_check_step_4 => nrel_sequence_element_id: [btn_check];;
+rule_R_highlight_repeated_failed_check_step_4 => nrel_sequence_action_id: [action_check_solution];;
+rule_R_highlight_repeated_failed_check_step_4 => nrel_sequence_error_code: [action_failed];;
+
+rule_R_highlight_repeated_failed_check_action
+<- concept_rule_action;;
+rule_R_highlight_repeated_failed_check => nrel_rule_has_action: rule_R_highlight_repeated_failed_check_action;;
+rule_R_highlight_repeated_failed_check_action => nrel_action_target_element: [btn_check];;
+rule_R_highlight_repeated_failed_check_action => nrel_action_property: [background_color];;
+rule_R_highlight_repeated_failed_check_action => nrel_action_old_value: [#e0e0e0];;
+rule_R_highlight_repeated_failed_check_action => nrel_action_new_value: [#fce8e6];;

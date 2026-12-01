@@ -3,6 +3,9 @@ services:
     image: ostis-ui-adaptation/knowledge-base:local
     build:
       context: ./upstream/ostis-example-app
+      dockerfile: Dockerfile.ui-adaptation
+      additional_contexts:
+        ostis-ui: ./upstream/ostis-ui-build-context
     restart: unless-stopped
     ports:
       - "127.0.0.1:8090:8090"
@@ -49,6 +52,7 @@ services:
       SC_WS_URL: ws://knowledge-base:8090/ws_json
       MODULE_A_USE_SC: "1"
       MODULE_C_USE_SC: "1"
+      MODULE_C_USE_HTML_TRANSLATOR: "1"
       MODULE_B_USE_SC: "1"
       MODULE_C_ALLOW_SHARED_SESSION_MODEL: "1"
       SC_REQUIRE: "1"
