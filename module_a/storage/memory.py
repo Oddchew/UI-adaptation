@@ -38,6 +38,8 @@ class InMemoryStorage(IStorage):
 
     async def append_event(self, event: InteractionEvent) -> None:
         lst = self._events.setdefault(event.user_id, [])
+        if any(existing.id == event.id for existing in lst):
+            return
         lst.append(copy.deepcopy(event))
         if len(lst) > self._max_events:
             del lst[: len(lst) - self._max_events]
