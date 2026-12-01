@@ -1,0 +1,443 @@
+// отношения
+nrel_inclusion
+<- sc_node_non_role_relation;;
+
+// События интерфейса и очередь адаптации
+nrel_event_id
+<- sc_node_non_role_relation;;
+
+nrel_event_schema_version
+<- sc_node_non_role_relation;;
+
+nrel_event_user
+<- sc_node_non_role_relation;;
+
+nrel_event_interface
+<- sc_node_non_role_relation;;
+
+nrel_event_type
+<- sc_node_non_role_relation;;
+
+nrel_event_timestamp
+<- sc_node_non_role_relation;;
+
+nrel_event_session
+<- sc_node_non_role_relation;;
+
+nrel_event_session_node
+<- sc_node_non_role_relation;;
+
+nrel_session_has_event
+<- sc_node_non_role_relation;;
+
+nrel_event_previous
+<- sc_node_non_role_relation;;
+
+nrel_event_next
+<- sc_node_non_role_relation;;
+
+nrel_event_sequence_index
+<- sc_node_non_role_relation;;
+
+nrel_event_interface_node
+<- sc_node_non_role_relation;;
+
+nrel_event_element_node
+<- sc_node_non_role_relation;;
+
+nrel_event_target_interface_node
+<- sc_node_non_role_relation;;
+
+nrel_event_target_element_node
+<- sc_node_non_role_relation;;
+
+nrel_event_element
+<- sc_node_non_role_relation;;
+
+nrel_event_label
+<- sc_node_non_role_relation;;
+
+nrel_event_element_type
+<- sc_node_non_role_relation;;
+
+nrel_event_region
+<- sc_node_non_role_relation;;
+
+nrel_event_target_interface
+<- sc_node_non_role_relation;;
+
+nrel_event_target_element
+<- sc_node_non_role_relation;;
+
+nrel_event_target_scope
+<- sc_node_non_role_relation;;
+
+nrel_event_target_label
+<- sc_node_non_role_relation;;
+
+nrel_action_id
+<- sc_node_non_role_relation;;
+
+nrel_event_message
+<- sc_node_non_role_relation;;
+
+nrel_changed_property
+<- sc_node_non_role_relation;;
+
+nrel_old_value
+<- sc_node_non_role_relation;;
+
+nrel_new_value
+<- sc_node_non_role_relation;;
+
+nrel_event_processing_error
+<- sc_node_non_role_relation;;
+
+nrel_event_processing_status
+<- sc_node_non_role_relation;;
+
+nrel_queue_pending_event
+<- sc_node_non_role_relation;;
+
+nrel_error_code
+<- sc_node_non_role_relation;;
+
+nrel_error_severity
+<- sc_node_non_role_relation;;
+
+nrel_help_type
+<- sc_node_non_role_relation;;
+
+nrel_duration_ms
+<- sc_node_non_role_relation;;
+
+concept_interaction_event
+<- sc_node_class;;
+
+concept_ui_event_session
+<- sc_node_class;;
+
+concept_event_trigger_queue
+<- sc_node_class;;
+
+ui_adaptation_event_trigger_queue
+<- concept_event_trigger_queue;;
+
+concept_error_event
+<- sc_node_class;;
+concept_interaction_event => nrel_inclusion: concept_error_event;;
+
+concept_help_request_event
+<- sc_node_class;;
+concept_interaction_event => nrel_inclusion: concept_help_request_event;;
+
+concept_block_open_event
+<- sc_node_class;;
+concept_interaction_event => nrel_inclusion: concept_block_open_event;;
+
+concept_block_close_event
+<- sc_node_class;;
+concept_interaction_event => nrel_inclusion: concept_block_close_event;;
+
+concept_successful_action_event
+<- sc_node_class;;
+concept_interaction_event => nrel_inclusion: concept_successful_action_event;;
+
+concept_focus_event
+<- sc_node_class;;
+concept_interaction_event => nrel_inclusion: concept_focus_event;;
+
+concept_blur_event
+<- sc_node_class;;
+concept_interaction_event => nrel_inclusion: concept_blur_event;;
+
+concept_time_spent_event
+<- sc_node_class;;
+concept_interaction_event => nrel_inclusion: concept_time_spent_event;;
+
+concept_hint_hide_event
+<- sc_node_class;;
+concept_interaction_event => nrel_inclusion: concept_hint_hide_event;;
+
+concept_ui_interaction_event
+<- sc_node_class;;
+concept_interaction_event => nrel_inclusion: concept_ui_interaction_event;;
+
+concept_manual_override_event
+<- sc_node_class;;
+concept_interaction_event => nrel_inclusion: concept_manual_override_event;;
+
+concept_event_processing_status_recorded
+<- sc_node_class;;
+
+concept_event_processing_status_pending
+<- sc_node_class;;
+
+concept_event_processing_status_processing
+<- sc_node_class;;
+
+concept_event_processing_status_processed
+<- sc_node_class;;
+
+concept_event_processing_status_failed
+<- sc_node_class;;
+
+nrel_ui_contains
+<- sc_node_non_role_relation;;
+
+nrel_ui_has_component
+<- sc_node_non_role_relation;;
+
+nrel_ui_id
+<- sc_node_non_role_relation;;
+
+nrel_ui_value
+<- sc_node_non_role_relation;;
+
+nrel_ui_input_target
+<- sc_node_non_role_relation;;
+
+nrel_ui_output_target
+<- sc_node_non_role_relation;;
+
+nrel_html_representation
+<- sc_node_non_role_relation;;
+
+// действия и активный интерфейс
+action_translate_sc_to_html
+<- sc_node_class;;
+
+action_auto_translate_active_ui
+<- sc_node_class;;
+
+concept_current_ostis_ui_model
+<- sc_node_class;;
+
+// типы
+concept_ui_interface
+<- sc_node_class;;
+
+// OSTIS editor chrome and accessibility targets are catalogued separately
+// from translatable user interface models.
+concept_editor_runtime
+=> nrel_main_idtf:
+	[среда редактора OSTIS] (* <- lang_ru;; *);
+	[OSTIS editor runtime] (* <- lang_en;; *);
+<- sc_node_class;;
+
+concept_editor_accessibility_control
+=> nrel_main_idtf:
+	[элемент управления доступностью редактора] (* <- lang_ru;; *);
+	[editor accessibility control] (* <- lang_en;; *);
+<- sc_node_class;;
+
+concept_editor_accessibility_region
+=> nrel_main_idtf:
+	[область редактора для голосового показа] (* <- lang_ru;; *);
+	[editor voice target region] (* <- lang_en;; *);
+<- sc_node_class;;
+
+concept_accessibility_feature
+=> nrel_main_idtf:
+	[функция доступности интерфейса] (* <- lang_ru;; *);
+	[interface accessibility feature] (* <- lang_en;; *);
+<- sc_node_class;;
+
+concept_speech_feedback
+=> nrel_main_idtf:
+	[речевое озвучивание действий] (* <- lang_ru;; *);
+	[speech feedback] (* <- lang_en;; *);
+<- concept_accessibility_feature;;
+
+concept_visual_target_highlighting
+=> nrel_main_idtf:
+	[визуальная подсветка цели] (* <- lang_ru;; *);
+	[visual target highlighting] (* <- lang_en;; *);
+<- concept_accessibility_feature;;
+
+concept_accessibility_theme_selection
+=> nrel_main_idtf:
+	[выбор темы доступности] (* <- lang_ru;; *);
+	[accessibility theme selection] (* <- lang_en;; *);
+<- concept_accessibility_feature;;
+
+nrel_editor_contains_control
+=> nrel_main_idtf:
+	[содержит элемент управления редактора] (* <- lang_ru;; *);
+	[editor contains control] (* <- lang_en;; *);
+<- sc_node_non_role_relation;;
+
+nrel_editor_contains_region
+=> nrel_main_idtf:
+	[содержит область редактора] (* <- lang_ru;; *);
+	[editor contains region] (* <- lang_en;; *);
+<- sc_node_non_role_relation;;
+
+nrel_editor_control_feature
+=> nrel_main_idtf:
+	[функция элемента управления] (* <- lang_ru;; *);
+	[control feature] (* <- lang_en;; *);
+<- sc_node_non_role_relation;;
+
+nrel_editor_region_alias
+=> nrel_main_idtf:
+	[голосовой синоним области] (* <- lang_ru;; *);
+	[voice region alias] (* <- lang_en;; *);
+<- sc_node_non_role_relation;;
+
+nrel_editor_region_scope
+=> nrel_main_idtf:
+	[область поиска цели] (* <- lang_ru;; *);
+	[target scope] (* <- lang_en;; *);
+<- sc_node_non_role_relation;;
+
+concept_ui_object
+<- sc_node_class;;
+
+concept_ui_object => nrel_inclusion: concept_editor_accessibility_control;;
+
+concept_ui_image
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_image;;
+
+concept_ui_sound
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_sound;;
+
+concept_ui_text
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_text;;
+
+concept_ui_divider
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_divider;;
+
+concept_ui_spacer
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_spacer;;
+
+concept_ui_menu
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_menu;;
+
+concept_ui_menu_bar
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_menu_bar;;
+
+concept_ui_list
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_list;;
+
+concept_ui_scroll
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_scroll;;
+
+concept_ui_window
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_window;;
+
+concept_ui_text_field
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_text_field;;
+
+concept_ui_text_area
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_text_area;;
+
+concept_ui_slider
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_slider;;
+
+concept_ui_select
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_select;;
+
+concept_ui_button
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_button;;
+
+concept_ui_menu_item
+<- sc_node_class;;
+concept_ui_object => nrel_inclusion: concept_ui_menu_item;;
+
+// свойства
+concept_ui_name
+<- sc_node_class;;
+
+concept_ui_x
+<- sc_node_class;;
+
+concept_ui_y
+<- sc_node_class;;
+
+concept_ui_width
+<- sc_node_class;;
+
+concept_ui_height
+<- sc_node_class;;
+
+concept_ui_order
+<- sc_node_class;;
+
+concept_ui_visible
+<- sc_node_class;;
+
+concept_ui_enabled
+<- sc_node_class;;
+
+concept_ui_opacity
+<- sc_node_class;;
+
+concept_ui_text_value
+<- sc_node_class;;
+
+concept_ui_tooltip
+<- sc_node_class;;
+
+concept_ui_action_id
+<- sc_node_class;;
+
+concept_ui_background_color
+<- sc_node_class;;
+
+concept_ui_color
+<- sc_node_class;;
+
+concept_ui_border_color
+<- sc_node_class;;
+
+concept_ui_border_width
+<- sc_node_class;;
+
+concept_ui_border_style
+<- sc_node_class;;
+
+concept_ui_corner_radius
+<- sc_node_class;;
+
+concept_ui_font_size
+<- sc_node_class;;
+
+concept_ui_font_weight
+<- sc_node_class;;
+
+concept_ui_text_align
+<- sc_node_class;;
+
+concept_ui_padding
+<- sc_node_class;;
+
+concept_ui_margin
+<- sc_node_class;;
+
+concept_ui_min_width
+<- sc_node_class;;
+
+concept_ui_min_height
+<- sc_node_class;;
+
+concept_ui_max_width
+<- sc_node_class;;
+
+concept_ui_max_height
+<- sc_node_class;;

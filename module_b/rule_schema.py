@@ -1,11 +1,8 @@
-"""Декларативные правила адаптации (без кода для автора UI).
+"""Python-представление декларативных правил из SC-графов.
 
-Формат рассчитан на:
-  - сохранение из ostis-ui-editor (JSON / позже SC);
-  - загрузку Модулем B в рантайме;
-  - совместимость с PackageAtoB и CommandBtoC.
-
-Автор интерфейса задаёт: когда (trigger) → что менять (action).
+В Compose правила хранятся и загружаются из SC; эти структуры нужны
+интерпретатору Module B. DEFAULT_RULES оставлен для локальной разработки
+и заполнения пустой базы знаний.
 """
 
 from __future__ import annotations
@@ -23,6 +20,8 @@ class TriggerKind(str, Enum):
     HELP_COUNT = "help_count"  # ≥ threshold help_request
     SUCCESS_COUNT = "success_count"
     EVENT_COUNT = "event_count"  # любых событий в окне
+    EVENT_PATTERN = "event_pattern"  # точное совпадение полей SC-события
+    EVENT_SEQUENCE = "event_sequence"  # точная последовательность связанных SC-событий
     ALWAYS = "always"  # только для отладки; в проде не использовать
 
 
@@ -33,6 +32,24 @@ class CompareOp(str, Enum):
 
 
 @dataclass
+class EventSequenceStep:
+    event_type: Optional[str] = None
+    interface_id: Optional[str] = None
+    element_id: Optional[str] = None
+    action_id: Optional[str] = None
+    region: Optional[str] = None
+    property: Optional[str] = None
+    old_value: Any = None
+    new_value: Any = None
+    error_code: Optional[str] = None
+    help_type: Optional[str] = None
+    target_interface_id: Optional[str] = None
+    target_element_id: Optional[str] = None
+    target_scope: Optional[str] = None
+    target_label: Optional[str] = None
+
+
+@dataclass
 class RuleTrigger:
     kind: TriggerKind
     threshold: float = 1.0
@@ -40,8 +57,21 @@ class RuleTrigger:
     # опционально: только события с этим element_id
     element_id: Optional[str] = None
     action_id: Optional[str] = None
+    event_type: Optional[str] = None
+    interface_id: Optional[str] = None
+    region: Optional[str] = None
+    property: Optional[str] = None
+    old_value: Any = None
+    new_value: Any = None
+    error_code: Optional[str] = None
+    help_type: Optional[str] = None
+    target_interface_id: Optional[str] = None
+    target_element_id: Optional[str] = None
+    target_scope: Optional[str] = None
+    target_label: Optional[str] = None
     # для help_count: требовать отсутствие successful_action
     require_no_success: bool = False
+    sequence: list[EventSequenceStep] = field(default_factory=list)
 
 
 @dataclass
@@ -84,7 +114,27 @@ class AdaptationRule:
                 op=CompareOp(tr.get("op", "gte")),
                 element_id=tr.get("element_id"),
                 action_id=tr.get("action_id"),
+                event_type=tr.get("event_type"),
+                interface_id=tr.get("interface_id"),
+                region=tr.get("region"),
+                property=tr.get("property"),
+                old_value=tr.get("old_value"),
+                new_value=tr.get("new_value"),
+                error_code=tr.get("error_code"),
+                help_type=tr.get("help_type"),
+                target_interface_id=tr.get("target_interface_id"),
+                target_element_id=tr.get("target_element_id"),
+                target_scope=tr.get("target_scope"),
+                target_label=tr.get("target_label"),
                 require_no_success=bool(tr.get("require_no_success", False)),
+                sequence=[
+                    EventSequenceStep(**{
+                        key: step.get(key)
+                        for key in EventSequenceStep.__dataclass_fields__
+                    })
+                    for step in (tr.get("sequence") or [])
+                    if isinstance(step, dict)
+                ],
             ),
             action=RuleAction(
                 target_element_id=str(ac["target_element_id"]),

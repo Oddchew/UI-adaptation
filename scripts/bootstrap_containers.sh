@@ -24,6 +24,7 @@ copy_tree_contents() {
 repositories=(
     "ostis-example-app|https://github.com/ostis-apps/ostis-example-app.git|48218b5b5dba2288b030368f77bd82c3c05d08b5"
     "ostis-ui-editor|https://github.com/vodo4kin/ostis-ui-editor.git|6fbb2e642d18872cc5b3c2dea706d43d813408a6"
+    "ostis-ui|https://github.com/Glentas/ostis-ui.git|cff70b12aeed6db6ecf46e50f34adfa61a942518"
 )
 
 for entry in "${repositories[@]}"; do
@@ -50,6 +51,22 @@ done
 
 APP_PATH="$UPSTREAM_ROOT/ostis-example-app"
 git -C "$APP_PATH" submodule update --init --recursive
+
+OSTIS_UI_PATH="$UPSTREAM_ROOT/ostis-ui"
+copy_tree_contents \
+    "$REPO_ROOT/integration/translator/ostis-ui" \
+    "$OSTIS_UI_PATH"
+
+TRANSLATOR_BUILD_CONTEXT="$UPSTREAM_ROOT/ostis-ui-build-context"
+mkdir -p "$TRANSLATOR_BUILD_CONTEXT"
+tar --exclude=.git --exclude=build --exclude=.venv \
+    -cf - -C "$OSTIS_UI_PATH" . | tar -xf - -C "$TRANSLATOR_BUILD_CONTEXT"
+cat > "$TRANSLATOR_BUILD_CONTEXT/.dockerignore" <<'EOF'
+.git
+build
+.venv
+cmake-build-*
+EOF
 
 WORKSPACE_ENV="$WORKSPACE_ROOT/.env"
 if [[ ! -f "$WORKSPACE_ENV" ]]; then
@@ -88,6 +105,7 @@ for relative in \
     non_subject_domain_concepts \
     subject_domain_of_fixed_search_strategy_templates \
     subject_domain_of_scp_language \
+    ui_editor_model \
     ui_menu
 do
     copy_tree_contents "$KNOWLEDGE_BASE/$relative" "$DEMO_SOURCES/$relative"
@@ -95,10 +113,10 @@ done
 
 copy_tree_contents "$REPO_ROOT/sc" "$DEMO_SOURCES/ui_adaptation"
 
-EDITOR_MODEL_DIR="$DEMO_SOURCES/ui_editor_model"
-mkdir -p "$EDITOR_MODEL_DIR"
-cp -f "$UPSTREAM_ROOT/ostis-ui-editor/docs/abstract_ui_model.scs" \
-    "$EDITOR_MODEL_DIR/abstract_ui_model.scs"
+cp -f "$REPO_ROOT/integration/kb/overlay/ui_editor_model/abstract_ui_model.scs" \
+    "$DEMO_SOURCES/ui_editor_model/abstract_ui_model.scs"
+cp -f "$REPO_ROOT/integration/kb/overlay/ui_editor_model/editor_accessibility.scs" \
+    "$DEMO_SOURCES/ui_editor_model/editor_accessibility.scs"
 
 copy_tree_contents \
     "$REPO_ROOT/integration/kb/examples/subject_domain_of_python_tutor" \
@@ -109,6 +127,8 @@ bash "$REPO_ROOT/scripts/apply_editor_overlay.sh" "$EDITOR_PATH"
 
 cp -f "$REPO_ROOT/docker/Dockerfile.editor" \
     "$EDITOR_PATH/Dockerfile.ui-adaptation"
+cp -f "$REPO_ROOT/docker/Dockerfile.knowledge-base" \
+    "$APP_PATH/Dockerfile.ui-adaptation"
 
 echo "Container sources are ready."
 echo "Next: docker compose build"

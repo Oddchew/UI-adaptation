@@ -1,62 +1,38 @@
-# Модуль B — принятие решения об адаптации
+# Module B — решение об адаптации
 
-**Контур:** A → **B** → C · **v0.2** — декларативные правила
+Module B получает пакет пользовательских данных от A, оценивает правила и передаёт выбранную команду модулю C. В основном SC-контуре определения правил хранятся в базе знаний как SC-графы. Python-код пока интерпретирует эти графы: правила ещё не исполняются нативным SC-агентом.
 
-## Идея
+## Хранение правил
 
-Автор UI (в перспективе — в ostis-ui-editor) задаёт правила **без кода**:
-`триггер → действие`. B только интерпретирует их по пакету от A.
+Схема и примеры графов находятся в [`sc/adaptation_rules.scs`](../sc/adaptation_rules.scs). Правило — экземпляр `concept_adaptation_rule`, связанный с узлами триггера и действия через `nrel_rule_has_trigger` и `nrel_rule_has_action`.
 
-## Подключение
+Триггер задаёт вид условия, порог, оператор сравнения и при необходимости идентификатор элемента или действия. Для точечного сопоставления `event_pattern` поддерживает тип события, интерфейс, элемент, действие, область, свойство, старое/новое значения, код ошибки и цель голосовой команды. Для последовательностей используется `event_sequence`: узлы шагов с `nrel_sequence_position` задают строгую последовательность по `nrel_event_previous` внутри одной сессии. Каждый шаг может фильтровать тип события, интерфейс, элемент, действие, свойство и результат. Все заданные поля должны совпасть. Действие задаёт целевой элемент, свойство и старое/новое значения. Включение, приоритет, ограничения и политика подсказок хранятся на графе правила.
+
+Например, условие «выбран компонент в редакторе» задаёт на узле-триггере SC-класс события, идентификатор интерфейса и действие:
+
+```scs
+rule_trigger_example => nrel_trigger_kind: concept_trigger_kind_event_pattern;;
+rule_trigger_example => nrel_trigger_event_type: concept_ui_interaction_event;;
+rule_trigger_example => nrel_trigger_interface_id: [ostis_ui_editor];;
+rule_trigger_example => nrel_trigger_action_id: [select_component];;
+```
+
+Адаптационный сервис загружает правила из SC при старте и перечитывает их перед обработкой каждого пакета A. Поэтому добавленное или изменённое правило применяется при следующем событии, которое сформирует пакет. Если SC недоступна в строгом режиме, правила из локального JSON не подставляются.
+
+## Локальный API Module B
 
 ```python
 from module_b import ModuleB
 
-b = ModuleB()                          # встроенные DEFAULT_RULES
-b = ModuleB(rules="module_b/rules_default.json")
-b = ModuleB(rules=[ {...}, ... ])      # как сохранит редактор
-b.set_rules(new_rules)                 # горячая подмена
+b = ModuleB()                 # локальный набор DEFAULT_RULES для unit/demo-сценариев
+b = ModuleB(rules=[...])      # передать правила явно в Python-код
+b.set_rules(new_rules)        # заменить активный набор
 ```
 
-API для A/C то же: `handle_package`, `set_command_handler`, `reset_anti_flicker`.
+В Compose runtime `server.py` передаёт в Module B графы из SC. JSON-файл `rules_default.json` не является источником правил для этого режима; он сохранён для старых локальных сценариев.
 
-## Формат правила (JSON)
+## Текущее ограничение
 
-```json
-{
-  "id": "R_hint_after_2_errors",
-  "priority": 1,
-  "enabled": true,
-  "trigger": { "kind": "error_count", "threshold": 2, "op": "gte" },
-  "action": {
-    "target_element_id": "hints_panel",
-    "property": "visible",
-    "old_value": false,
-    "new_value": true
-  }
-}
-```
+Пользовательского конструктора правил в редакторе пока нет. Правила нужно добавлять в SC-модель. Python-интерпретатор Module B читает их как SC-графы и сопоставляет одиночные шаблоны и последовательности событий; нативные SC-агенты правил — отдельная работа.
 
-**trigger.kind:** `error_count` | `error_rate` | `help_count` | `success_count` | `event_count`  
-**action:** любой element_id + property из модели UI редактора.
-
-## Поля для UI редактора
-
-| Поле | UI |
-|------|-----|
-| trigger.kind | select |
-| threshold | number |
-| action.target_element_id | select из дерева UI |
-| action.property | select из свойств компонента |
-| action.new_value | input / color / bool |
-| priority | number |
-| enabled | checkbox |
-
-Сохранение: `rules` в JSON модели интерфейса (позже — SC).
-
-## Тесты
-
-```bash
-PYTHONPATH=. python3 tests/test_module_b.py
-PYTHONPATH=. python3 tests/demo_abc.py
-```
+Модуль проверяет ограничения целевых элементов, наличие данных, ручные переопределения и защиту от повторного применения. Контракты `PackageAtoB` и `CommandBtoC` описаны в [`module_a/types.py`](../module_a/types.py) и [`module_b/models.py`](models.py).

@@ -13,14 +13,20 @@ import {
 } from 'react'
 import './accessibility.css'
 import { cleanVoiceLabel, firstVoiceLabel, sameVoiceLabel } from './voiceLabels'
+import {
+  readAccessibilityPreferences,
+  writeInteractionEvent,
+  type VoiceTarget,
+} from '../sc/interactionEvents'
 
 type EditorTheme = 'light' | 'dark'
 type PreferenceKey = 'theme' | 'speech_enabled' | 'voice_target'
+type PreferenceSource = 'control' | 'voice' | 'text'
 
 type EditorAccessibilityState = {
   theme: EditorTheme
   speechEnabled: boolean
-  voiceTarget: string | null
+  voiceTarget: VoiceTarget | null
 }
 
 type EditorAccessibilityContextValue = {
@@ -30,7 +36,12 @@ type EditorAccessibilityContextValue = {
   transcribing: boolean
   transcriptionAvailable: boolean
   status: string
-  savePreference: (key: PreferenceKey, value: string | boolean) => Promise<void>
+  savePreference: (
+    key: PreferenceKey,
+    value: string | boolean | VoiceTarget,
+    source?: PreferenceSource,
+    commandText?: string,
+  ) => Promise<void>
   announce: (text: string) => void
   setStatus: (text: string) => void
   startVoiceSearch: () => Promise<void>
@@ -62,16 +73,6 @@ function getSessionId(): string {
   }
 }
 
-function stateFromApi(value: Record<string, unknown>): EditorAccessibilityState {
-  return {
-    theme: value.theme === 'dark' ? 'dark' : 'light',
-    speechEnabled: value.speech_enabled === true,
-    voiceTarget: typeof value.voice_target === 'string' && value.voice_target
-      ? value.voice_target
-      : null,
-  }
-}
-
 function speak(text: string): void {
   if (!('speechSynthesis' in window)) return
   window.speechSynthesis.cancel()
@@ -86,6 +87,7 @@ type InteractionDescription = {
   label: string
   announcement: string
   elementId?: string
+  elementNodeId?: string
   elementType?: string
   region: string
 }
@@ -125,6 +127,7 @@ function describeClick(target: Element): InteractionDescription | null {
           ? `Выбран компонент: ${label}, тип ${type}`
           : `Выбран компонент: ${label}`,
         elementId: component.dataset.containsId || component.dataset.id,
+        elementNodeId: component.dataset.containsId || component.dataset.id,
         elementType: type || undefined,
         region: regionFor(component),
       }
@@ -228,24 +231,23 @@ function describeOptionMouseDown(target: EventTarget | null): InteractionDescrip
 }
 
 function sendInteraction(description: InteractionDescription): void {
-  void fetch(API_BASE + '/api/editor/interaction', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      user_id: USER_ID,
-      interface_id: INTERFACE_ID,
-      session_id: getSessionId(),
-      action_id: description.actionId,
-      element_id: description.elementId,
-      element_label: description.label,
-      element_type: description.elementType,
-      region: description.region,
-      announcement: description.announcement,
-    }),
-  }).then(async (response) => {
-    if (response.ok) return
-    const data = await response.json().catch(() => ({}))
-    throw new Error(data.error || 'HTTP ' + response.status)
+  const activeInterfaceId = document.querySelector<HTMLElement>(
+    '.editor-accessibility-root',
+  )?.dataset.adaptationInterfaceId
+  void writeInteractionEvent({
+    id: crypto.randomUUID(),
+    userId: USER_ID,
+    interfaceId: activeInterfaceId || INTERFACE_ID,
+    sessionId: getSessionId(),
+    timestamp: new Date().toISOString(),
+    eventType: 'ui_interaction',
+    actionId: description.actionId,
+    elementId: description.elementId,
+    elementNodeId: description.elementNodeId,
+    elementLabel: description.label,
+    elementType: description.elementType,
+    region: description.region,
+    message: description.announcement,
   }).catch((error: unknown) => {
     window.dispatchEvent(new CustomEvent('editor:adaptation-event-error', {
       detail: { message: error instanceof Error ? error.message : String(error) },
@@ -292,15 +294,21 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
   }, [])
 
   const readState = useCallback(async () => {
-    const url = API_BASE + '/api/editor/state?user_id=' + encodeURIComponent(USER_ID)
-    const response = await fetch(url)
-    const data = await response.json()
-    if (!response.ok || data.ok !== true) {
-      throw new Error(data.error || 'HTTP ' + response.status)
+    const [preferences, healthResponse] = await Promise.all([
+      readAccessibilityPreferences(USER_ID),
+      fetch(API_BASE + '/api/health'),
+    ])
+    const health = await healthResponse.json()
+    if (!healthResponse.ok || health.ok !== true) {
+      throw new Error(health.error || 'HTTP ' + healthResponse.status)
     }
     return {
-      state: stateFromApi(data.state || {}),
-      transcriptionAvailable: data.groq_transcription_available === true,
+      state: {
+        theme: preferences.theme,
+        speechEnabled: preferences.speech_enabled,
+        voiceTarget: preferences.voice_target,
+      } satisfies EditorAccessibilityState,
+      transcriptionAvailable: health.groq_transcription_available === true,
     }
   }, [])
 
@@ -329,36 +337,72 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
 
   const savePreference = useCallback(async (
     key: PreferenceKey,
-    value: string | boolean,
+    value: string | boolean | VoiceTarget,
+    source: PreferenceSource = 'control',
+    commandText?: string,
   ) => {
     setBusy(true)
-    setStatus('Записываю событие в базу знаний…')
     try {
-      const response = await fetch(API_BASE + '/api/editor/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          user_id: USER_ID,
-          interface_id: INTERFACE_ID,
-          session_id: getSessionId(),
-          property: key,
-          new_value: value,
-        }),
-      })
-      const data = await response.json()
-      if (!response.ok || data.ok !== true) {
-        throw new Error(data.error || 'HTTP ' + response.status)
-      }
-      setState(stateFromApi(data.state || {}))
-      setStatus('Событие записано, состояние прочитано из базы знаний')
+      const previous = key === 'theme'
+        ? state.theme
+        : key === 'speech_enabled'
+          ? state.speechEnabled
+          : state.voiceTarget || ''
+      const targetRequest = key === 'voice_target'
+      const sourceControlId = source === 'voice'
+        ? 'editor_voice_show_button'
+        : source === 'text'
+          ? 'editor_voice_target_search'
+          : targetRequest
+            ? 'editor_voice_target_submit'
+            : key === 'theme' ? 'editor_a11y_theme_toggle' : 'editor_a11y_speech_toggle'
+      const event = {
+        id: crypto.randomUUID(),
+        userId: USER_ID,
+        interfaceId: INTERFACE_ID,
+        sessionId: getSessionId(),
+        timestamp: new Date().toISOString(),
+        eventType: targetRequest ? 'ui_interaction' : 'manual_override',
+        actionId: targetRequest
+          ? 'show_target'
+          : source === 'voice' ? 'voice_set_' + key
+            : source === 'text' ? 'text_set_' + key : 'editor_set_' + key,
+        elementId: sourceControlId,
+        elementNodeId: sourceControlId,
+        elementLabel: source === 'voice'
+          ? 'Показать голосом'
+          : source === 'text'
+            ? 'Поиск элемента интерфейса'
+            : targetRequest
+              ? 'Кнопка поиска элемента'
+              : key === 'theme' ? 'Переключатель темы' : 'Переключатель озвучивания',
+        elementType: source === 'text' ? 'input' : 'button',
+        region: 'editor_region_accessibility_toolbar',
+        message: commandText,
+        ...(!targetRequest ? { property: key } : {}),
+        ...(targetRequest
+          ? { target: value as VoiceTarget }
+          : {
+              oldValue: previous as string | boolean,
+              newValue: value as string | boolean,
+            }),
+      } as const
+      await writeInteractionEvent(event)
+      setState((current) => key === 'theme'
+        ? { ...current, theme: value as EditorTheme }
+        : key === 'speech_enabled'
+          ? { ...current, speechEnabled: value as boolean }
+          : { ...current, voiceTarget: value as VoiceTarget })
+      setStatus(targetRequest
+        ? 'Display request stored in the SC knowledge base'
+        : 'Preference event stored in the SC knowledge base')
     } catch (error) {
-      setStatus('Не удалось сохранить в базу знаний: ' + (error instanceof Error ? error.message : String(error)))
+      setStatus('Could not write preference to the knowledge base: ' + (error instanceof Error ? error.message : String(error)))
       throw error
     } finally {
       setBusy(false)
     }
-  }, [])
-
+  }, [state])
   const transcribeAudio = useCallback(async (blob: Blob) => {
     if (!transcriptionAvailable) {
       setStatus('Для распознавания задайте GROQ_API_KEY в .env рабочей папки и перезапустите adaptation')
@@ -397,7 +441,9 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
         return
       }
       setStatus('Распознано Whisper: «' + phrase + '»')
-      window.dispatchEvent(new CustomEvent('editor:voice-search', { detail: { phrase } }))
+      window.dispatchEvent(new CustomEvent('editor:voice-search', {
+        detail: { phrase, source: 'voice' },
+      }))
     } catch (error) {
       setStatus('Ошибка распознавания: ' + (error instanceof Error ? error.message : String(error)))
     } finally {
@@ -521,7 +567,7 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
     const input = event.currentTarget.elements.namedItem('voice-target')
     if (!(input instanceof HTMLInputElement) || !input.value.trim()) return
     window.dispatchEvent(new CustomEvent('editor:voice-search', {
-      detail: { phrase: 'покажи ' + input.value.trim() },
+      detail: { phrase: 'покажи ' + input.value.trim(), source: 'text' },
     }))
     input.value = ''
   }
@@ -560,6 +606,7 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
       >
         <section className="editor-accessibility-bar" data-editor-a11y-controls aria-label="Доступность редактора">
           <button
+            id="editor_a11y_theme_toggle"
             type="button"
             aria-pressed={state.theme === 'dark'}
             onClick={() => void savePreference('theme', state.theme === 'dark' ? 'light' : 'dark').catch(() => undefined)}
@@ -568,6 +615,7 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
             {state.theme === 'dark' ? 'Тёмная тема включена' : 'Включить тёмную тему'}
           </button>
           <button
+            id="editor_a11y_speech_toggle"
             type="button"
             aria-pressed={state.speechEnabled}
             onClick={() => void savePreference('speech_enabled', !state.speechEnabled).catch(() => undefined)}
@@ -576,6 +624,7 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
             {state.speechEnabled ? 'Режим для слабовидящих включён' : 'Режим для слабовидящих'}
           </button>
           <button
+            id="editor_voice_show_button"
             type="button"
             onClick={() => void startVoiceSearch()}
             disabled={busy || transcribing}
@@ -586,8 +635,8 @@ export function EditorAccessibilityProvider({ children }: { children: ReactNode 
             {recording ? 'Готово, распознать' : transcribing ? 'Распознаю…' : '🎙 Показать голосом'}
           </button>
           <form className="editor-accessibility-bar__search" onSubmit={submitTextSearch}>
-            <input name="voice-target" aria-label="Название элемента интерфейса" placeholder="или введите название элемента" />
-            <button type="submit" disabled={busy || recording || transcribing}>Найти</button>
+            <input id="editor_voice_target_search" name="voice-target" aria-label="Название элемента интерфейса" placeholder="или введите название элемента" />
+            <button id="editor_voice_target_submit" type="submit" disabled={busy || recording || transcribing}>Найти</button>
           </form>
           <span className="editor-accessibility-bar__status" role="status" aria-live="polite">{status}</span>
         </section>

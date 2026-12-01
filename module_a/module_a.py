@@ -77,6 +77,15 @@ class ModuleA:
             should_send = True
             trigger = PackageTrigger.MANUAL_OVERRIDE
             manual = True
+        elif event.event_type == EventType.UI_INTERACTION or (
+            event.previous_event_id is not None
+            and event.event_type in {EventType.ERROR, EventType.SUCCESSFUL_ACTION}
+        ):
+            # SC event-pattern rules should be able to react to the exact
+            # interaction or action result that was just recorded, including
+            # ordered SC event-chain rules, without waiting for a threshold.
+            should_send = True
+            trigger = PackageTrigger.FORCE
         else:
             send, trig = await self._mgr.should_send_package(event.user_id, event=event)
             should_send = send

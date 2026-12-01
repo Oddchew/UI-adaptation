@@ -12,6 +12,7 @@ from .models import (
 from .rule_schema import (
     DEFAULT_RULES,
     AdaptationRule,
+    EventSequenceStep,
     RuleAction,
     RuleTrigger,
     TriggerKind,
@@ -35,6 +36,7 @@ __all__ = [
     "RejectReason",
     "DEFAULT_RULES",
     "AdaptationRule",
+    "EventSequenceStep",
     "RuleAction",
     "RuleTrigger",
     "TriggerKind",

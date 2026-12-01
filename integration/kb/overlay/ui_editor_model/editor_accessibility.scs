@@ -1,0 +1,119 @@
+// Runtime editor chrome catalog. These are React editor controls and regions,
+// not another translatable concept_ui_interface model.
+
+ostis_ui_editor <- concept_editor_runtime;;
+ostis_ui_editor => nrel_ui_id: [ostis_ui_editor];;
+ostis_ui_editor_name <- concept_ui_name;
+    => nrel_ui_value: [Редактор OSTIS];
+    -> ostis_ui_editor;;
+
+feature_speech_feedback <- concept_speech_feedback;;
+feature_visual_target_highlighting <- concept_visual_target_highlighting;;
+feature_theme_selection <- concept_accessibility_theme_selection;;
+
+ostis_ui_editor => nrel_editor_control_feature: feature_speech_feedback;;
+ostis_ui_editor => nrel_editor_control_feature: feature_visual_target_highlighting;;
+ostis_ui_editor => nrel_editor_control_feature: feature_theme_selection;;
+
+editor_region_accessibility_toolbar <- concept_editor_accessibility_region;;
+editor_region_accessibility_toolbar => nrel_ui_id: [editor_region_accessibility_toolbar];;
+editor_region_accessibility_toolbar_name <- concept_ui_name;
+    => nrel_ui_value: [Панель доступности];
+    -> editor_region_accessibility_toolbar;;
+editor_region_accessibility_toolbar => nrel_editor_region_scope: [chrome];;
+editor_region_accessibility_toolbar => nrel_editor_region_alias: [панель доступности];;
+editor_region_accessibility_toolbar => nrel_editor_region_alias: [верхняя панель];;
+ostis_ui_editor => nrel_editor_contains_region: editor_region_accessibility_toolbar;;
+
+editor_a11y_theme_toggle <- concept_editor_accessibility_control;;
+editor_a11y_theme_toggle <- concept_ui_button;;
+editor_a11y_theme_toggle => nrel_ui_id: [editor_a11y_theme_toggle];;
+editor_a11y_theme_toggle_name <- concept_ui_name;
+    => nrel_ui_value: [Переключить светлую или тёмную тему];
+    -> editor_a11y_theme_toggle;;
+editor_a11y_theme_toggle_action <- concept_ui_action_id;
+    => nrel_ui_value: [editor_set_theme];
+    -> editor_a11y_theme_toggle;;
+ostis_ui_editor => nrel_editor_contains_control: editor_a11y_theme_toggle;;
+editor_a11y_theme_toggle => nrel_editor_control_feature: feature_theme_selection;;
+
+editor_a11y_speech_toggle <- concept_editor_accessibility_control;;
+editor_a11y_speech_toggle <- concept_ui_button;;
+editor_a11y_speech_toggle => nrel_ui_id: [editor_a11y_speech_toggle];;
+editor_a11y_speech_toggle_name <- concept_ui_name;
+    => nrel_ui_value: [Включить или выключить озвучивание действий];
+    -> editor_a11y_speech_toggle;;
+editor_a11y_speech_toggle_action <- concept_ui_action_id;
+    => nrel_ui_value: [editor_set_speech_enabled];
+    -> editor_a11y_speech_toggle;;
+ostis_ui_editor => nrel_editor_contains_control: editor_a11y_speech_toggle;;
+editor_a11y_speech_toggle => nrel_editor_control_feature: feature_speech_feedback;;
+
+editor_voice_show_button <- concept_editor_accessibility_control;;
+editor_voice_show_button <- concept_ui_button;;
+editor_voice_show_button => nrel_ui_id: [editor_voice_show_button];;
+editor_voice_show_button_name <- concept_ui_name;
+    => nrel_ui_value: [Показать голосом];
+    -> editor_voice_show_button;;
+editor_voice_show_button_action <- concept_ui_action_id;
+    => nrel_ui_value: [show_target];
+    -> editor_voice_show_button;;
+ostis_ui_editor => nrel_editor_contains_control: editor_voice_show_button;;
+editor_voice_show_button => nrel_editor_control_feature: feature_visual_target_highlighting;;
+
+editor_voice_target_search <- concept_editor_accessibility_control;;
+editor_voice_target_search <- concept_ui_text_field;;
+editor_voice_target_search => nrel_ui_id: [editor_voice_target_search];;
+editor_voice_target_search_name <- concept_ui_name;
+    => nrel_ui_value: [Название элемента интерфейса для поиска];
+    -> editor_voice_target_search;;
+editor_voice_target_search_tooltip <- concept_ui_tooltip;
+    => nrel_ui_value: [Введите название компонента или области редактора];
+    -> editor_voice_target_search;;
+ostis_ui_editor => nrel_editor_contains_control: editor_voice_target_search;;
+editor_voice_target_search => nrel_editor_control_feature: feature_visual_target_highlighting;;
+
+editor_voice_target_submit <- concept_editor_accessibility_control;;
+editor_voice_target_submit <- concept_ui_button;;
+editor_voice_target_submit => nrel_ui_id: [editor_voice_target_submit];;
+editor_voice_target_submit_name <- concept_ui_name;
+    => nrel_ui_value: [Найти элемент интерфейса];
+    -> editor_voice_target_submit;;
+editor_voice_target_submit_action <- concept_ui_action_id;
+    => nrel_ui_value: [show_target];
+    -> editor_voice_target_submit;;
+ostis_ui_editor => nrel_editor_contains_control: editor_voice_target_submit;;
+editor_voice_target_submit => nrel_editor_control_feature: feature_visual_target_highlighting;;
+
+editor_region_workspace <- concept_editor_accessibility_region;;
+editor_region_workspace => nrel_ui_id: [editor_region_workspace];;
+editor_region_workspace_name <- concept_ui_name;
+    => nrel_ui_value: [Рабочая область];
+    -> editor_region_workspace;;
+editor_region_workspace => nrel_editor_region_scope: [chrome];;
+editor_region_workspace => nrel_editor_region_alias: [холст];;
+editor_region_workspace => nrel_editor_region_alias: [главный экран];;
+editor_region_workspace => nrel_editor_region_alias: [рабочая область];;
+ostis_ui_editor => nrel_editor_contains_region: editor_region_workspace;;
+
+editor_region_attachments <- concept_editor_accessibility_region;;
+editor_region_attachments => nrel_ui_id: [editor_region_attachments];;
+editor_region_attachments_name <- concept_ui_name;
+    => nrel_ui_value: [Панель вложений];
+    -> editor_region_attachments;;
+editor_region_attachments => nrel_editor_region_scope: [chrome];;
+editor_region_attachments => nrel_editor_region_alias: [вложение];;
+editor_region_attachments => nrel_editor_region_alias: [вложения];;
+editor_region_attachments => nrel_editor_region_alias: [панель вложений];;
+ostis_ui_editor => nrel_editor_contains_region: editor_region_attachments;;
+
+editor_region_chat <- concept_editor_accessibility_region;;
+editor_region_chat => nrel_ui_id: [editor_region_chat];;
+editor_region_chat_name <- concept_ui_name;
+    => nrel_ui_value: [Чат];
+    -> editor_region_chat;;
+editor_region_chat => nrel_editor_region_scope: [chrome];;
+editor_region_chat => nrel_editor_region_alias: [чат];;
+editor_region_chat => nrel_editor_region_alias: [правая панель];;
+editor_region_chat => nrel_editor_region_alias: [панель чата];;
+ostis_ui_editor => nrel_editor_contains_region: editor_region_chat;;

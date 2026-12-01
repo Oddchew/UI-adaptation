@@ -59,6 +59,74 @@ def _events(
         yield e
 
 
+def _same_event_value(actual: Any, expected: Any) -> bool:
+    if isinstance(expected, bool):
+        if isinstance(actual, bool):
+            return actual is expected
+        true_values = ("true", "1", "yes", "on")
+        false_values = ("false", "0", "no", "off")
+        return str(actual).strip().lower() in (
+            true_values if expected else false_values
+        )
+    if isinstance(expected, (int, float)) and not isinstance(expected, bool):
+        try:
+            return float(actual) == float(expected)
+        except (TypeError, ValueError):
+            return False
+    return str(actual) == str(expected)
+
+
+def _event_matches_pattern(event: Any, trigger: Any) -> bool:
+    checks = (
+        ("event_type", lambda value: _et_value(event.event_type) == value),
+        ("interface_id", lambda value: event.interface_id == value),
+        ("element_id", lambda value: event.element_id == value),
+        ("action_id", lambda value: event.action_id == value),
+        ("region", lambda value: event.region == value),
+        ("property", lambda value: event.property == value),
+        ("old_value", lambda value: _same_event_value(event.old_value, value)),
+        ("new_value", lambda value: _same_event_value(event.new_value, value)),
+        ("error_code", lambda value: event.error_code == value),
+        ("help_type", lambda value: event.help_type == value),
+        ("target_interface_id", lambda value: event.target_interface_id == value),
+        ("target_element_id", lambda value: event.target_element_id == value),
+        ("target_scope", lambda value: event.target_scope == value),
+        ("target_label", lambda value: event.target_label == value),
+    )
+    for field, predicate in checks:
+        expected = getattr(trigger, field, None)
+        if expected is not None and not predicate(expected):
+            return False
+    return True
+
+
+def _match_event_sequence(pkg: PackageAtoB, sequence: list[Any]) -> list[Any]:
+    """Return the latest contiguous chain matching the SC `previous` links."""
+    if len(sequence) < 2:
+        return []
+    by_id = {event.id: event for event in pkg.interaction_events}
+    for terminal in reversed(pkg.interaction_events):
+        if not _event_matches_pattern(terminal, sequence[-1]):
+            continue
+        chain = [terminal]
+        current = terminal
+        for step in reversed(sequence[:-1]):
+            previous = by_id.get(getattr(current, "previous_event_id", None))
+            if previous is None:
+                break
+            if (
+                previous.interface_id != terminal.interface_id
+                or previous.session_id != terminal.session_id
+                or not _event_matches_pattern(previous, step)
+            ):
+                break
+            chain.append(previous)
+            current = previous
+        if len(chain) == len(sequence):
+            return list(reversed(chain))
+    return []
+
+
 def _count_event_type(pkg: PackageAtoB, et: Any, element_id: Optional[str] = None) -> int:
     n = sum(1 for _ in _events(pkg, _et_value(et), element_id))
     if n > 0:
@@ -132,6 +200,14 @@ def _metric(pkg: PackageAtoB, rule: AdaptationRule) -> tuple[float, list[str]]:
         n = len(evs) or int(getattr(pkg.model_snapshot.observation, "event_count", 0) or 0)
         return float(n), [e.id for e in evs]
 
+    if tr.kind == TriggerKind.EVENT_PATTERN:
+        evs = [e for e in pkg.interaction_events if _event_matches_pattern(e, tr)]
+        return float(len(evs)), [e.id for e in evs]
+
+    if tr.kind == TriggerKind.EVENT_SEQUENCE:
+        matched = _match_event_sequence(pkg, tr.sequence)
+        return (1.0 if matched else 0.0), [event.id for event in matched]
+
     if tr.kind == TriggerKind.ALWAYS:
         return 1.0, []
 
@@ -140,6 +216,32 @@ def _metric(pkg: PackageAtoB, rule: AdaptationRule) -> tuple[float, list[str]]:
 
 def rule_matches(pkg: PackageAtoB, rule: AdaptationRule) -> bool:
     if not rule.enabled:
+        return False
+    if rule.trigger.kind == TriggerKind.EVENT_SEQUENCE and (
+        len(rule.trigger.sequence) < 2
+        or any(
+            not any(
+                getattr(step, field, None) is not None
+                for field in (
+                    "event_type", "interface_id", "element_id", "action_id",
+                    "region", "property", "old_value", "new_value",
+                    "error_code", "help_type", "target_interface_id",
+                    "target_element_id", "target_scope", "target_label",
+                )
+            )
+            for step in rule.trigger.sequence
+        )
+    ):
+        return False
+    if rule.trigger.kind == TriggerKind.EVENT_PATTERN and not any(
+        getattr(rule.trigger, field, None) is not None
+        for field in (
+            "event_type", "interface_id", "element_id", "action_id",
+            "region", "property", "old_value", "new_value", "error_code",
+            "help_type", "target_interface_id", "target_element_id",
+            "target_scope", "target_label",
+        )
+    ):
         return False
     if rule.respect_hint_hidden and _hint_hidden(pkg):
         return False

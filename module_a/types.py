@@ -88,6 +88,12 @@ class InteractionEvent:
     old_value: Any = None
     new_value: Any = None
     device_context: Optional[DeviceContext] = None
+    target_interface_id: Optional[str] = None
+    target_element_id: Optional[str] = None
+    target_scope: Optional[str] = None
+    target_label: Optional[str] = None
+    sequence_index: Optional[int] = None
+    previous_event_id: Optional[str] = None
 
 
 @dataclass

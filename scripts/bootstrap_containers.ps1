@@ -25,9 +25,39 @@ function Copy-TreeContents([string]$Source, [string]$Destination) {
     }
 }
 
+function Copy-TranslatorBuildContext([string]$Source, [string]$Destination) {
+    if (-not (Test-Path -LiteralPath $Source -PathType Container)) {
+        throw "Translator source directory is missing: $Source"
+    }
+    New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+    $sourceRoot = (Resolve-Path -LiteralPath $Source).Path.TrimEnd('\')
+    $pending = [System.Collections.Generic.Stack[System.IO.DirectoryInfo]]::new()
+    $pending.Push((Get-Item -LiteralPath $sourceRoot))
+
+    while ($pending.Count -gt 0) {
+        $directory = $pending.Pop()
+        foreach ($item in Get-ChildItem -LiteralPath $directory.FullName -Force) {
+            if ($item.PSIsContainer -and $item.Name -in @('.git', 'build', '.venv')) {
+                continue
+            }
+            $relative = $item.FullName.Substring($sourceRoot.Length).TrimStart([char]92)
+            $target = Join-Path $Destination $relative
+            if ($item.PSIsContainer) {
+                New-Item -ItemType Directory -Path $target -Force | Out-Null
+                $pending.Push($item)
+            } else {
+                $targetDirectory = Split-Path -Parent $target
+                New-Item -ItemType Directory -Path $targetDirectory -Force | Out-Null
+                Copy-Item -LiteralPath $item.FullName -Destination $target -Force
+            }
+        }
+    }
+}
+
 $repositories = @(
     @{ Name = 'ostis-example-app'; Url = 'https://github.com/ostis-apps/ostis-example-app.git'; Commit = '48218b5b5dba2288b030368f77bd82c3c05d08b5' },
-    @{ Name = 'ostis-ui-editor'; Url = 'https://github.com/vodo4kin/ostis-ui-editor.git'; Commit = 'f6bb2e642d18872cc5b3c2dea706d43d813408a6' }
+    @{ Name = 'ostis-ui-editor'; Url = 'https://github.com/vodo4kin/ostis-ui-editor.git'; Commit = '6fbb2e642d18872cc5b3c2dea706d43d813408a6' },
+    @{ Name = 'ostis-ui'; Url = 'https://github.com/Glentas/ostis-ui.git'; Commit = 'cff70b12aeed6db6ecf46e50f34adfa61a942518' }
 )
 
 foreach ($repo in $repositories) {
@@ -54,6 +84,16 @@ foreach ($repo in $repositories) {
 $appPath = Join-Path $upstreamRoot 'ostis-example-app'
 & git -c core.longpaths=true -C $appPath submodule update --init --recursive
 if ($LASTEXITCODE -ne 0) { throw 'ostis-example-app submodule checkout failed' }
+
+# Overlay the translator sources from the coursework archive and prepare a
+# clean named Docker build context without the ostis-ui Git history/build tree.
+$uiPath = Join-Path $upstreamRoot 'ostis-ui'
+$translatorOverlay = Join-Path $repoRoot 'integration\translator\ostis-ui'
+Copy-TreeContents $translatorOverlay $uiPath
+
+$translatorBuildContext = Join-Path $upstreamRoot 'ostis-ui-build-context'
+Copy-TranslatorBuildContext $uiPath $translatorBuildContext
+@('.git', 'build', '.venv', 'cmake-build-*') | Set-Content -LiteralPath (Join-Path $translatorBuildContext '.dockerignore') -Encoding ascii
 
 # Compose takes the shared secret/config file from the workspace parent.
 $workspaceEnv = Join-Path $workspaceRoot '.env'
@@ -92,11 +132,14 @@ foreach ($relativeSource in @(
 }
 Copy-TreeContents (Join-Path $repoRoot 'sc') (Join-Path $demoSources 'ui_adaptation')
 Copy-TreeContents (Join-Path $repoRoot 'integration\kb\examples\subject_domain_of_python_tutor') (Join-Path $demoSources 'examples\subject_domain_of_python_tutor')
+Copy-Item -LiteralPath (Join-Path $repoRoot 'integration\kb\overlay\ui_editor_model\abstract_ui_model.scs') -Destination (Join-Path $demoSources 'ui_editor_model\abstract_ui_model.scs') -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot 'integration\kb\overlay\ui_editor_model\editor_accessibility.scs') -Destination (Join-Path $demoSources 'ui_editor_model\editor_accessibility.scs') -Force
 
 $editorPath = Join-Path $upstreamRoot 'ostis-ui-editor'
 & (Join-Path $repoRoot 'scripts\apply_editor_overlay.ps1') -EditorRepository $editorPath
 if ($LASTEXITCODE -ne 0) { throw 'Could not install the UI-adaptation editor overlay' }
 Copy-Item -LiteralPath (Join-Path $repoRoot 'docker\Dockerfile.editor') -Destination (Join-Path $editorPath 'Dockerfile.ui-adaptation') -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot 'docker\Dockerfile.knowledge-base') -Destination (Join-Path $appPath 'Dockerfile.ui-adaptation') -Force
 
 Write-Host 'Container sources are ready.'
 Write-Host 'Next: docker compose build; docker compose run --rm knowledge-base build; docker compose up -d'

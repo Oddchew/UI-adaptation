@@ -11,7 +11,12 @@ import { LibraryPanel } from './LibraryPanel'
 import { PropertiesPanel } from './PropertiesPanel'
 import { Toolbar } from './Toolbar'
 import { WorkArea } from './WorkArea'
+import { HtmlPreviewControl } from './HtmlPreviewControl'
+import { setActiveInterface } from '../sc/activeInterface'
+import type { VoiceTarget } from '../sc/interactionEvents'
 import './editor.css'
+
+const EDITOR_INTERFACE_ID = 'ostis_ui_editor'
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -24,11 +29,8 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return target.isContentEditable
 }
 
-type VoiceTarget = {
-  interface_id: string
-  target_id: string
-  scope: 'canvas' | 'tree' | 'chrome'
-  label: string
+function voiceTargetKey(target: VoiceTarget): string {
+  return [target.interface_id, target.target_id, target.scope, target.label].join('\u001f')
 }
 
 function normalizeVoiceText(value: string): string {
@@ -45,10 +47,12 @@ function componentSearchTerms(phrase: string): string[] {
     'покажи', 'покажите', 'найди', 'найдите', 'открой', 'откройте',
     'мне', 'пожалуйста', 'элемент', 'компонент', 'кнопку', 'кнопка',
     'кнопки', 'панель', 'интерфейс', 'холсте', 'холст', 'рабочую',
-    'область', 'главном', 'экране', 'основном', 'окне', 'слева',
+    'рабочая', 'рабочей', 'область', 'главном', 'экране', 'основном', 'окне', 'слева',
     'левой', 'боковой', 'дереве', 'списке', 'структуре', 'в', 'на',
     'по', 'из', 'для', 'модель', 'редакторе', 'компоненты', 'компонентов',
     'типовые', 'типовых', 'библиотека', 'библиотеке', 'каталог', 'каталоге',
+    'вложение', 'вложения', 'чат', 'чата', 'ассистент', 'справа', 'правая',
+    'доступности', 'верхней',
   ])
   return normalizeVoiceText(phrase)
     .split(' ')
@@ -89,13 +93,27 @@ function findVoiceComponent(phrase: string, components: UiComponent[]): UiCompon
 function findChromeTarget(phrase: string): { id: string; label: string } | null {
   const text = normalizeVoiceText(phrase)
   const targets = [
-    { id: 'chat', label: 'Чат', words: ['чат', 'окно чата', 'панель чата', 'правая панель', 'панель справа', 'ассистент'] },
-    { id: 'canvas', label: 'Рабочая область', words: ['рабочая область', 'рабочую область', 'холст', 'главный экран', 'основное окно', 'вложения', 'панель вложений', 'дерево вложений', 'структура вложений'] },
+    { id: 'editor_region_attachments', label: 'Панель вложений', words: ['вложение', 'вложения', 'панель вложений', 'дерево вложений', 'структура вложений'] },
+    { id: 'editor_region_chat', label: 'Чат', words: ['чат', 'окно чата', 'панель чата', 'правая панель', 'панель справа', 'ассистент'] },
+    { id: 'editor_region_workspace', label: 'Рабочая область', words: ['рабочая область', 'рабочую область', 'холст', 'главный экран', 'основное окно'] },
+    { id: 'editor_region_accessibility_toolbar', label: 'Панель доступности', words: ['панель доступности', 'верхняя панель', 'кнопки доступности'] },
   ]
   for (const target of targets) {
     if (target.words.some((word) => text.includes(normalizeVoiceText(word)))) {
       return { id: target.id, label: target.label }
     }
+  }
+  return null
+}
+
+function requestedSpeechMode(phrase: string): boolean | null {
+  const text = normalizeVoiceText(phrase)
+  const mode = '(?:озвучк\\w*|озвучиван\\w*|режим для слабовидящ\\w*)'
+  if (new RegExp(`(?:включи|включить|активируй|активировать)\\s+.*${mode}`).test(text)) {
+    return true
+  }
+  if (new RegExp(`(?:выключи|выключить|отключи|отключить)\\s+.*${mode}`).test(text)) {
+    return false
   }
   return null
 }
@@ -129,6 +147,21 @@ export function EditorShell() {
     scBusy,
   } = session
   const bodyLocked = scBusy || toolbarDialogOpen
+
+  useEffect(() => {
+    const root = document.querySelector<HTMLElement>('.editor-accessibility-root')
+    if (root) root.dataset.adaptationInterfaceId = session.activeInterfaceId || ''
+    if (session.scConnected && session.activeInterfaceId) {
+      void setActiveInterface(session.activeInterfaceId).catch((error: unknown) => {
+        console.error('Could not mark the selected SC UI model as active', error)
+      })
+    }
+    return () => {
+      if (root?.dataset.adaptationInterfaceId === session.activeInterfaceId) {
+        delete root.dataset.adaptationInterfaceId
+      }
+    }
+  }, [session.activeInterfaceId, session.scConnected])
 
   useEffect(() => {
     const byId = new Map(session.model.components.map((component) => [component.id, component]))
@@ -170,15 +203,18 @@ export function EditorShell() {
 
     if (target.scope === 'chrome') {
       const selectors: Record<string, string> = {
-        canvas: '.editor-col--canvas',
-        chat: '.editor-stack-panel--chat',
+        editor_region_workspace: '.editor-col--canvas',
+        editor_region_attachments: '.left-panel--structure',
+        editor_region_chat: '.editor-stack-panel--chat',
+        editor_region_accessibility_toolbar: '.editor-accessibility-bar',
       }
       const element = document.querySelector<HTMLElement>(selectors[target.target_id] || '')
       if (!element) {
         accessibility.setStatus('Эта область сейчас не отображается')
         return
       }
-      if (target.target_id === 'chat') {
+      if (target.target_id === 'editor_region_chat'
+        || target.target_id === 'editor_region_attachments') {
         ensurePanelOpen(element)
       }
       element.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
@@ -232,20 +268,16 @@ export function EditorShell() {
   ])
 
   useEffect(() => {
-    const serialized = accessibility.state.voiceTarget
-    if (!serialized) {
+    const target = accessibility.state.voiceTarget
+    if (!target) {
       appliedVoiceTargetRef.current = ''
       return
     }
-    if (serialized === appliedVoiceTargetRef.current) return
-    try {
-      const target = JSON.parse(serialized) as VoiceTarget
-      if (target.scope !== 'chrome' && target.interface_id !== session.activeInterfaceId) return
-      appliedVoiceTargetRef.current = serialized
-      applyVoiceTarget(target, false)
-    } catch {
-      accessibility.setStatus('Сохранённая цель интерфейса повреждена')
-    }
+    const key = voiceTargetKey(target)
+    if (key === appliedVoiceTargetRef.current) return
+    if (target.scope !== 'chrome' && target.interface_id !== session.activeInterfaceId) return
+    appliedVoiceTargetRef.current = key
+    applyVoiceTarget(target, false)
   }, [
     accessibility.state.voiceTarget,
     accessibility.setStatus,
@@ -255,16 +287,27 @@ export function EditorShell() {
 
   useEffect(() => {
     const onVoiceSearch = (event: Event) => {
-      const detail = (event as CustomEvent<{ phrase?: string }>).detail
+      const detail = (event as CustomEvent<{
+        phrase?: string
+        source?: 'voice' | 'text'
+      }>).detail
       const phrase = detail?.phrase?.trim()
       if (!phrase) return
+      const speechMode = requestedSpeechMode(phrase)
+      if (speechMode !== null) {
+        void accessibility.savePreference('speech_enabled', speechMode, detail.source || 'voice', phrase)
+          .catch(() => undefined)
+        return
+      }
       if (!session.activeInterfaceId) {
         accessibility.setStatus('Сначала выберите интерфейс в редакторе')
         return
       }
 
-      const chromeTarget = findChromeTarget(phrase)
-      const component = chromeTarget ? null : findVoiceComponent(phrase, session.model.components)
+      const component = findVoiceComponent(phrase, session.model.components)
+      const chromeTarget = componentSearchTerms(phrase).length > 0 && component
+        ? null
+        : findChromeTarget(phrase)
       const chrome = component ? null : chromeTarget
       if (!component && !chrome) {
         accessibility.setStatus('Не нашёл такой элемент. Уточните его имя или панель.')
@@ -280,15 +323,15 @@ export function EditorShell() {
             label: (component.props.name || component.props.text_value || labelOfType(component.typeId)).slice(0, 200),
           }
         : {
-            interface_id: session.activeInterfaceId,
+            interface_id: EDITOR_INTERFACE_ID,
             target_id: chrome!.id,
             scope: 'chrome',
             label: chrome!.label,
           }
-      const serialized = JSON.stringify(target)
-      void accessibility.savePreference('voice_target', serialized)
+      const targetKey = voiceTargetKey(target)
+      void accessibility.savePreference('voice_target', target, detail.source || 'voice', phrase)
         .then(() => {
-          appliedVoiceTargetRef.current = serialized
+          appliedVoiceTargetRef.current = targetKey
           applyVoiceTarget(target)
         })
         .catch(() => undefined)
@@ -477,6 +520,13 @@ export function EditorShell() {
           void session.reconnect()
         }}
         onDialogOpenChange={setToolbarDialogOpen}
+      />
+      <HtmlPreviewControl
+        modelId={session.activeInterfaceId}
+        scConnected={session.scConnected}
+        scBusy={session.scBusy}
+        hasActiveInterface={hasActiveInterface}
+        hasUnsavedChanges={session.canSave}
       />
       {hasActiveInterface ? (
         <div
