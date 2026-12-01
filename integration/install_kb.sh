@@ -26,6 +26,8 @@ cp -f "$SCS_SRC" "$DEST/user_model_and_events.scs"
 echo "✓ скопировано → $DEST/user_model_and_events.scs"
 cp -f "$MODULE_ROOT/sc/module_c_adaptation.scs" "$DEST/module_c_adaptation.scs"
 echo "✓ скопировано → $DEST/module_c_adaptation.scs"
+cp -f "$MODULE_ROOT/integration/kb/examples/editor_login_interface.scs" "$DEST/editor_login_interface.scs"
+echo "copied editor demo -> $DEST/editor_login_interface.scs"
 
 # repo.path: добавить, если нет
 REPO="$EXAMPLE_APP/repo.path"

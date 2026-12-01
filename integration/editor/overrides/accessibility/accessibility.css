@@ -299,11 +299,8 @@
 }
 
 .editor-voice-highlight {
-  position: relative !important;
-  z-index: 60 !important;
   outline: 3px solid #f2a900 !important;
   outline-offset: 3px !important;
-  box-shadow: 0 0 0 6px rgb(242 169 0 / 24%) !important;
   scroll-margin: 70px;
 }
 

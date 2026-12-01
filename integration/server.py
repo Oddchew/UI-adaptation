@@ -18,6 +18,8 @@ HTTP-сервер адаптации UI через OSTIS SC (БЗ).
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import json
 import os
 import sys
@@ -91,6 +93,10 @@ USE_SC_SHARED_SESSION_MODEL = os.environ.get(
     "MODULE_C_ALLOW_SHARED_SESSION_MODEL", _shared_default
 ) not in ("0", "false", "False")
 RULES_PATH = os.environ.get("ADAPTATION_RULES", "").strip()
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
+GROQ_TRANSCRIPTION_MODEL = "whisper-large-v3-turbo"
+MAX_GROQ_AUDIO_BYTES = 20 * 1024 * 1024
+MAX_GROQ_REQUEST_BYTES = 28 * 1024 * 1024
 
 _loop: Optional[asyncio.AbstractEventLoop] = None
 _module_a: Optional[ModuleA] = None
@@ -363,6 +369,105 @@ def _read_json(handler: BaseHTTPRequestHandler) -> dict:
     return json.loads(raw.decode("utf-8"))
 
 
+def _editor_accessibility_state(user_id: str) -> dict[str, Any]:
+    if _module_a is None:
+        raise RuntimeError("Module A is not ready")
+    if not _sc_ok:
+        raise RuntimeError("SC storage is not connected")
+
+    async def read_state():
+        model = await _module_a.get_user_model(user_id)
+        events = await _module_a._storage.get_events(user_id, limit=500)
+        return model, events
+
+    model, events = _run(read_state())
+    theme: Any = "light"
+    if model and model.preferences.theme:
+        preference = model.preferences.theme
+        theme = getattr(preference, "value", preference)
+        if theme not in ("light", "dark"):
+            theme = "light"
+
+    latest: dict[str, InteractionEvent] = {}
+    for event in sorted(events, key=lambda item: item.timestamp):
+        if (
+            event.interface_id == "ostis_ui_editor"
+            and event.event_type == EventType.MANUAL_OVERRIDE
+            and event.property in ("speech_enabled", "voice_target")
+        ):
+            latest[event.property] = event
+
+    speech_event = latest.get("speech_enabled")
+    target_event = latest.get("voice_target")
+    voice_target = target_event.new_value if target_event else None
+    if not isinstance(voice_target, str) or not voice_target:
+        voice_target = None
+    return {
+        "theme": theme,
+        "speech_enabled": bool(speech_event.new_value) if speech_event else False,
+        "voice_target": voice_target,
+    }
+
+
+class GroqTranscriptionError(RuntimeError):
+    def __init__(self, status_code: int, message: str):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def _read_limited_json(handler: BaseHTTPRequestHandler, limit: int) -> dict[str, Any]:
+    try:
+        length = int(handler.headers.get("Content-Length") or 0)
+    except ValueError as exc:
+        raise ValueError("invalid Content-Length") from exc
+    if length <= 0:
+        raise ValueError("empty request body")
+    if length > limit:
+        handler.close_connection = True
+        raise OverflowError("request body exceeds the size limit")
+    raw = handler.rfile.read(length)
+    if len(raw) != length:
+        raise ValueError("incomplete request body")
+    data = json.loads(raw.decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("request body must be a JSON object")
+    return data
+
+
+def _groq_transcribe(audio: bytes, mime_type: str) -> str:
+    mime = mime_type.split(";", 1)[0].strip().lower()
+    extension_by_mime = {
+        "audio/webm": "webm",
+        "audio/ogg": "ogg",
+        "audio/mp4": "m4a",
+        "audio/wav": "wav",
+        "audio/x-wav": "wav",
+        "audio/mpeg": "mp3",
+    }
+    extension = extension_by_mime.get(mime)
+    if not extension:
+        raise ValueError("unsupported audio type")
+    from groq import APIConnectionError, APIStatusError, Groq
+
+    try:
+        client = Groq(api_key=GROQ_API_KEY, timeout=45.0, max_retries=0)
+        result = client.audio.transcriptions.create(
+            file=("voice-command." + extension, audio, mime),
+            model=GROQ_TRANSCRIPTION_MODEL,
+            language="ru",
+            response_format="json",
+            temperature=0.0,
+        )
+    except APIStatusError as exc:
+        raise GroqTranscriptionError(exc.status_code, str(exc)[:500]) from exc
+    except APIConnectionError as exc:
+        raise RuntimeError("could not reach Groq API: " + str(exc)) from exc
+    transcript = getattr(result, "text", None)
+    if not isinstance(transcript, str):
+        raise RuntimeError("Groq returned no transcript text")
+    return transcript.strip()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         print(f"[http] {self.address_string()} {fmt % args}")
@@ -387,8 +492,30 @@ class Handler(BaseHTTPRequestHandler):
                     "use_sc": USE_SC,
                     "use_sc_b": USE_SC_B,
                     "use_sc_c": USE_SC_C,
+                    "groq_transcription_available": bool(GROQ_API_KEY),
                 },
             )
+            return
+
+        if path == "/api/editor/state":
+            user_id = (qs.get("user_id") or ["student_demo_replay"])[0]
+            if not _ready or _module_a is None:
+                _json(self, 503, {"ok": False, "error": "not ready"})
+                return
+            if not _sc_ok:
+                _json(self, 503, {"ok": False, "error": "SC storage is not connected"})
+                return
+            try:
+                state = _editor_accessibility_state(user_id)
+                _json(self, 200, {
+                    "ok": True,
+                    "source": "sc-memory",
+                    "user_id": user_id,
+                    "groq_transcription_available": bool(GROQ_API_KEY),
+                    "state": state,
+                })
+            except Exception as exc:
+                _json(self, 502, {"ok": False, "error": str(exc)})
             return
 
         if path == "/api/events":
@@ -443,6 +570,170 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         parsed = urlparse(self.path)
         path = parsed.path
+
+        if path == "/api/editor/transcribe":
+            if not GROQ_API_KEY:
+                _json(self, 503, {
+                    "ok": False,
+                    "error": "GROQ_API_KEY is not configured in the workspace .env",
+                })
+                return
+            try:
+                data = _read_limited_json(self, MAX_GROQ_REQUEST_BYTES)
+                encoded_audio = data.get("audio_base64")
+                mime_type = data.get("mime_type", "audio/webm")
+                if not isinstance(encoded_audio, str) or not encoded_audio:
+                    raise ValueError("audio_base64 is required")
+                if not isinstance(mime_type, str):
+                    raise ValueError("mime_type must be a string")
+                audio = base64.b64decode(encoded_audio, validate=True)
+                if not audio:
+                    raise ValueError("audio is empty")
+                if len(audio) > MAX_GROQ_AUDIO_BYTES:
+                    _json(self, 413, {"ok": False, "error": "audio exceeds the 20 MB limit"})
+                    return
+                transcript = _groq_transcribe(audio, mime_type)
+                _json(self, 200, {
+                    "ok": True,
+                    "provider": "groq",
+                    "model": GROQ_TRANSCRIPTION_MODEL,
+                    "text": transcript,
+                })
+            except OverflowError as exc:
+                _json(self, 413, {"ok": False, "error": str(exc)})
+            except (ValueError, json.JSONDecodeError, UnicodeDecodeError, binascii.Error) as exc:
+                _json(self, 400, {"ok": False, "error": str(exc)})
+            except GroqTranscriptionError as exc:
+                status = 429 if exc.status_code == 429 else 502
+                _json(self, status, {
+                    "ok": False,
+                    "error": "Groq API error (" + str(exc.status_code) + "): " + str(exc),
+                })
+            except Exception as exc:
+                _json(self, 502, {"ok": False, "error": str(exc)})
+            return
+
+        if path == "/api/editor/event":
+            if not _ready or _module_a is None:
+                _json(self, 503, {"ok": False, "error": "not ready"})
+                return
+            if not _sc_ok:
+                _json(self, 503, {"ok": False, "error": "SC storage is not connected"})
+                return
+            try:
+                data = _read_limited_json(self, 8192)
+            except (ValueError, json.JSONDecodeError, UnicodeDecodeError, OverflowError) as exc:
+                _json(self, 400, {"ok": False, "error": str(exc)})
+                return
+
+            property_name = data.get("property")
+            value = data.get("new_value")
+            if property_name not in ("theme", "speech_enabled", "voice_target"):
+                _json(self, 400, {"ok": False, "error": "unsupported editor preference"})
+                return
+            if data.get("interface_id", "ostis_ui_editor") != "ostis_ui_editor":
+                _json(self, 400, {"ok": False, "error": "invalid interface_id"})
+                return
+            if property_name == "theme" and value not in ("light", "dark"):
+                _json(self, 400, {"ok": False, "error": "theme must be light or dark"})
+                return
+            if property_name == "speech_enabled" and not isinstance(value, bool):
+                _json(self, 400, {"ok": False, "error": "speech_enabled must be boolean"})
+                return
+            if property_name == "voice_target" and (
+                not isinstance(value, str) or len(value) > 512
+            ):
+                _json(self, 400, {"ok": False, "error": "voice_target must be a string up to 512 characters"})
+                return
+
+            user_id = str(data.get("user_id") or "student_demo_replay")
+            session_id = str(data.get("session_id") or "") or None
+            try:
+                previous = _editor_accessibility_state(user_id)
+                event = InteractionEvent(
+                    id="e_" + uuid.uuid4().hex[:12],
+                    user_id=user_id,
+                    interface_id="ostis_ui_editor",
+                    timestamp=str(data.get("timestamp") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())),
+                    event_type=EventType.MANUAL_OVERRIDE,
+                    session_id=session_id,
+                    element_id="editor_accessibility_controls",
+                    action_id="editor_set_" + property_name,
+                    property=property_name,
+                    old_value=previous.get(property_name),
+                    new_value=value,
+                )
+                _run(_ensure_interface(event.interface_id))
+                _run(_submit_event(event))
+                state = _editor_accessibility_state(user_id)
+                expected = None if property_name == "voice_target" and value == "" else value
+                if state.get(property_name) != expected:
+                    raise RuntimeError("SC did not confirm the saved preference")
+                _json(self, 200, {
+                    "ok": True,
+                    "source": "sc-memory",
+                    "event_id": event.id,
+                    "state": state,
+                })
+            except (ValueError, KeyError) as exc:
+                _json(self, 404, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                _json(self, 502, {"ok": False, "error": str(exc)})
+            return
+
+        if path == "/api/editor/interaction":
+            if not _ready or _module_a is None:
+                _json(self, 503, {"ok": False, "error": "not ready"})
+                return
+            if not _sc_ok or _sc_trigger_agent is None:
+                _json(self, 503, {"ok": False, "error": "SC trigger agent is not connected"})
+                return
+            try:
+                data = _read_limited_json(self, 8192)
+            except (ValueError, json.JSONDecodeError, UnicodeDecodeError, OverflowError) as exc:
+                _json(self, 400, {"ok": False, "error": str(exc)})
+                return
+
+            label = data.get("element_label")
+            action_id = data.get("action_id")
+            allowed_actions = (
+                "click_control", "select_component", "select_library_type",
+                "select_option", "toggle_library_group",
+            )
+            if not isinstance(label, str) or not label.strip() or len(label) > 200:
+                _json(self, 400, {"ok": False, "error": "element_label must be 1-200 characters"})
+                return
+            if action_id not in allowed_actions:
+                _json(self, 400, {"ok": False, "error": "unsupported action_id"})
+                return
+            event = InteractionEvent(
+                id="e_" + uuid.uuid4().hex[:12],
+                user_id=str(data.get("user_id") or "student_demo_replay"),
+                interface_id="ostis_ui_editor",
+                timestamp=str(data.get("timestamp") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())),
+                event_type=EventType.UI_INTERACTION,
+                session_id=str(data.get("session_id") or "") or None,
+                element_id=data.get("element_id") if isinstance(data.get("element_id"), str) else None,
+                element_label=label.strip(),
+                element_type=data.get("element_type") if isinstance(data.get("element_type"), str) else None,
+                region=data.get("region") if isinstance(data.get("region"), str) else None,
+                action_id=action_id,
+                message=data.get("announcement") if isinstance(data.get("announcement"), str) else None,
+            )
+            try:
+                _run(_ensure_interface(event.interface_id))
+                _run(_submit_event(event))
+                _json(self, 200, {
+                    "ok": True,
+                    "source": "sc-memory",
+                    "event_id": event.id,
+                    "processing_status": "processed",
+                })
+            except (ValueError, KeyError) as exc:
+                _json(self, 404, {"ok": False, "error": str(exc), "event_id": event.id})
+            except Exception as exc:
+                _json(self, 502, {"ok": False, "error": str(exc), "event_id": event.id})
+            return
 
         if path == "/api/event":
             data = _read_json(self)

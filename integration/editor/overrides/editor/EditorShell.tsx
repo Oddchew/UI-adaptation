@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useEditorSession } from '../model/useEditorSession'
 import { useEditorAccessibility } from '../accessibility/EditorAccessibilityProvider'
+import { firstVoiceLabel } from '../accessibility/voiceLabels'
 import { labelOfType } from '../model/catalog'
 import type { UiComponent } from '../model/types'
 import { ChatPanel } from './ChatPanel'
@@ -46,7 +47,8 @@ function componentSearchTerms(phrase: string): string[] {
     'кнопки', 'панель', 'интерфейс', 'холсте', 'холст', 'рабочую',
     'область', 'главном', 'экране', 'основном', 'окне', 'слева',
     'левой', 'боковой', 'дереве', 'списке', 'структуре', 'в', 'на',
-    'по', 'из', 'для', 'модель', 'редакторе',
+    'по', 'из', 'для', 'модель', 'редакторе', 'компоненты', 'компонентов',
+    'типовые', 'типовых', 'библиотека', 'библиотеке', 'каталог', 'каталоге',
   ])
   return normalizeVoiceText(phrase)
     .split(' ')
@@ -87,10 +89,8 @@ function findVoiceComponent(phrase: string, components: UiComponent[]): UiCompon
 function findChromeTarget(phrase: string): { id: string; label: string } | null {
   const text = normalizeVoiceText(phrase)
   const targets = [
-    { id: 'toolbar', label: 'Панель инструментов', words: ['панель инструментов', 'инструменты редактора'] },
-    { id: 'left', label: 'Левая панель', words: ['левая панель', 'панель слева', 'дерево компонентов', 'структура компонентов'] },
-    { id: 'canvas', label: 'Рабочая область редактора', words: ['рабочая область', 'рабочую область', 'холст', 'главный экран', 'основное окно'] },
-    { id: 'side', label: 'Правая панель', words: ['правая панель', 'панель справа', 'панель изменений', 'ассистент', 'чат'] },
+    { id: 'chat', label: 'Чат', words: ['чат', 'окно чата', 'панель чата', 'правая панель', 'панель справа', 'ассистент'] },
+    { id: 'canvas', label: 'Рабочая область', words: ['рабочая область', 'рабочую область', 'холст', 'главный экран', 'основное окно', 'вложения', 'панель вложений', 'дерево вложений', 'структура вложений'] },
   ]
   for (const target of targets) {
     if (target.words.some((word) => text.includes(normalizeVoiceText(word)))) {
@@ -132,37 +132,54 @@ export function EditorShell() {
 
   useEffect(() => {
     const byId = new Map(session.model.components.map((component) => [component.id, component]))
-    document.querySelectorAll<HTMLElement>('.canvas-item-wrap[data-id], [data-contains-id]').forEach((element) => {
-      const id = element.dataset.containsId || element.dataset.id
-      const component = id ? byId.get(id) : undefined
-      if (!component) return
-      element.dataset.voiceLabel = component.props.name
-        || component.props.text_value
-        || labelOfType(component.typeId)
-      element.dataset.voiceType = labelOfType(component.typeId)
-    })
-    document.querySelectorAll<HTMLOptionElement>('select.prop-target-select option[value]').forEach((option) => {
-      const component = byId.get(option.value)
-      if (!component) return
-      option.dataset.voiceLabel = component.props.name
-        || component.props.text_value
-        || labelOfType(component.typeId)
-      option.dataset.voiceType = labelOfType(component.typeId)
-    })
+    const syncVoiceLabels = () => {
+      document.querySelectorAll<HTMLElement>('.canvas-item-wrap[data-id], [data-contains-id]').forEach((element) => {
+        const id = element.dataset.containsId || element.dataset.id
+        const component = id ? byId.get(id) : undefined
+        if (!component) return
+        element.dataset.voiceLabel = firstVoiceLabel(
+          component.props.name,
+          component.props.text_value,
+          labelOfType(component.typeId),
+        )
+        element.dataset.voiceType = labelOfType(component.typeId)
+      })
+      document.querySelectorAll<HTMLOptionElement>('select.prop-target-select option[value]').forEach((option) => {
+        const component = byId.get(option.value)
+        if (!component) return
+        option.dataset.voiceLabel = firstVoiceLabel(
+          component.props.name,
+          component.props.text_value,
+          labelOfType(component.typeId),
+        )
+        option.dataset.voiceType = labelOfType(component.typeId)
+      })
+    }
+
+    syncVoiceLabels()
+    const root = document.querySelector('.editor-accessibility-root') || document.body
+    const observer = new MutationObserver(syncVoiceLabels)
+    observer.observe(root, { childList: true, subtree: true })
+    return () => observer.disconnect()
   }, [session.model.components])
 
   const applyVoiceTarget = useCallback((target: VoiceTarget, announce = true) => {
+    document.querySelectorAll<HTMLElement>('.editor-voice-highlight').forEach((element) => {
+      element.classList.remove('editor-voice-highlight')
+    })
+
     if (target.scope === 'chrome') {
       const selectors: Record<string, string> = {
-        toolbar: '.editor-toolbar',
-        left: '.editor-col--left',
         canvas: '.editor-col--canvas',
-        side: '.editor-col--side',
+        chat: '.editor-stack-panel--chat',
       }
       const element = document.querySelector<HTMLElement>(selectors[target.target_id] || '')
       if (!element) {
         accessibility.setStatus('Эта область сейчас не отображается')
         return
+      }
+      if (target.target_id === 'chat') {
+        ensurePanelOpen(element)
       }
       element.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
       highlightElement(element)
@@ -181,21 +198,28 @@ export function EditorShell() {
       return
     }
 
-    session.select(component.id)
-    window.requestAnimationFrame(() => {
+    if (target.scope === 'tree') {
+      const structure = document.querySelector<HTMLElement>('.left-panel--structure')
+      ensurePanelOpen(structure)
+    }
+    const revealTarget = (framesLeft: number) => window.requestAnimationFrame(() => {
       const selector = target.scope === 'tree' ? '[data-contains-id]' : '.canvas-item-wrap[data-id]'
       const element = Array.from(document.querySelectorAll<HTMLElement>(selector))
         .find((item) => item.dataset[target.scope === 'tree' ? 'containsId' : 'id'] === component.id)
       if (element) {
         element.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
         highlightElement(element)
-      } else if (target.scope === 'tree') {
+      } else if (target.scope === 'tree' && framesLeft === 0) {
         const canvasItem = Array.from(document.querySelectorAll<HTMLElement>('.canvas-item-wrap[data-id]'))
           .find((item) => item.dataset.id === component.id)
         canvasItem?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
         if (canvasItem) highlightElement(canvasItem)
       }
+      if (!element && framesLeft > 0) {
+        revealTarget(framesLeft - 1)
+      }
     })
+    revealTarget(8)
 
     const label = component.props.name || component.props.text_value || labelOfType(component.typeId)
     accessibility.setStatus('Найден элемент: ' + label)
@@ -205,7 +229,6 @@ export function EditorShell() {
     accessibility.setStatus,
     session.activeInterfaceId,
     session.model.components,
-    session.select,
   ])
 
   useEffect(() => {
@@ -240,8 +263,9 @@ export function EditorShell() {
         return
       }
 
-      const component = findVoiceComponent(phrase, session.model.components)
-      const chrome = component ? null : findChromeTarget(phrase)
+      const chromeTarget = findChromeTarget(phrase)
+      const component = chromeTarget ? null : findVoiceComponent(phrase, session.model.components)
+      const chrome = component ? null : chromeTarget
       if (!component && !chrome) {
         accessibility.setStatus('Не нашёл такой элемент. Уточните его имя или панель.')
         accessibility.announce('Не нашёл такой элемент')
@@ -523,4 +547,12 @@ export function EditorShell() {
       )}
     </div>
   )
+}
+
+function ensurePanelOpen(panel: HTMLElement | null | undefined): void {
+  if (
+    !panel?.classList.contains('left-panel--collapsed') &&
+    !panel?.classList.contains('editor-stack-panel--collapsed')
+  ) return
+  panel.querySelector<HTMLButtonElement>('.panel-head--toggle')?.click()
 }
