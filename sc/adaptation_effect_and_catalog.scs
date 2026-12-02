@@ -107,6 +107,11 @@ nrel_ui_output_target
 	[цель вывода UI] (* <- lang_ru;; *);
 	[UI output target] (* <- lang_en;; *);;
 
+nrel_ui_semantic_role
+=> nrel_main_idtf:
+	[семантическая роль компонента UI] (* <- lang_ru;; *);
+	[UI component semantic role] (* <- lang_en;; *);;
+
 // action_id допустим только у button, select, menu_item
 concept_ui_action_component
 => nrel_main_idtf:
