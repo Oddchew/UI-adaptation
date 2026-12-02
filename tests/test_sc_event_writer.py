@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import sys
+from types import ModuleType, SimpleNamespace
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -63,6 +65,45 @@ def test_sc_event_writer_markers():
     w = ScEventWriter(idtf_prefix="test_")
     assert w._marker_event("u1", "e1") == "test_event:u1:e1"
     assert w._marker_events_index("u1") == "test_events_idx:u1"
+
+
+def test_sc_event_writer_resolves_real_keynodes():
+    client = ModuleType('sc_client.client')
+    models = ModuleType('sc_client.models')
+    address = SimpleNamespace(is_valid=lambda: True)
+    calls = []
+    client.resolve_keynodes = lambda params: calls.append(params.idtf) or [address]
+    models.ScIdtfResolveParams = lambda **kwargs: SimpleNamespace(**kwargs)
+
+    with patch.dict(sys.modules, {
+        'sc_client': ModuleType('sc_client'),
+        'sc_client.client': client,
+        'sc_client.models': models,
+    }):
+        writer = ScEventWriter()
+        assert writer._resolve_system('concept_ui_interaction_event') is address
+        assert writer._resolve_system('concept_ui_interaction_event') is address
+        assert calls == ['concept_ui_interaction_event']
+
+
+def test_sc_event_writer_rejects_missing_keynodes():
+    client = ModuleType('sc_client.client')
+    models = ModuleType('sc_client.models')
+    client.resolve_keynodes = lambda params: []
+    models.ScIdtfResolveParams = lambda **kwargs: SimpleNamespace(**kwargs)
+
+    with patch.dict(sys.modules, {
+        'sc_client': ModuleType('sc_client'),
+        'sc_client.client': client,
+        'sc_client.models': models,
+    }):
+        writer = ScEventWriter()
+        try:
+            writer._resolve_system('missing_relation')
+        except RuntimeError as error:
+            assert 'missing_relation' in str(error)
+        else:
+            raise AssertionError('missing SC keynode was accepted')
 
 
 if __name__ == "__main__":

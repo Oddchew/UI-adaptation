@@ -154,21 +154,21 @@ class ScEventWriter:
         r = generate_elements(c)
         if not r: raise RuntimeError("arc create failed")
         return r[0]
-    def _resolve_system(self, sys_idtf: str) -> Optional[Any]:
+    def _resolve_system(self, sys_idtf: str) -> Any:
         if sys_idtf in self._sys_cache: return self._sys_cache[sys_idtf]
-        try:
-            from sc_client.client import get_elements_by_system_identifier  # type: ignore
-            addrs = get_elements_by_system_identifier(sys_idtf)
-            if not addrs: return None
-            addr = addrs[0] if isinstance(addrs, (list, tuple)) else addrs
-            self._sys_cache[sys_idtf] = addr; return addr
-        except Exception: return None
+        from sc_client.client import resolve_keynodes  # type: ignore
+        from sc_client.models import ScIdtfResolveParams  # type: ignore
+        addrs = resolve_keynodes(ScIdtfResolveParams(idtf=sys_idtf, type=None))
+        if not addrs or not addrs[0] or not addrs[0].is_valid():
+            raise RuntimeError(f"missing SC keynode: {sys_idtf}")
+        self._sys_cache[sys_idtf] = addrs[0]
+        return addrs[0]
     def _link_relation(self, src: Any, rel_sys: str, value: str) -> None:
-        rel = self._resolve_system(rel_sys) or self._create_string_link(rel_sys)
+        rel = self._resolve_system(rel_sys)
         vl = self._create_string_link(value)
         arc = self._arc(src, vl); self._arc(rel, arc)
     def _member_of(self, node: Any, class_sys: str) -> None:
-        cls = self._resolve_system(class_sys) or self._create_string_link(class_sys)
+        cls = self._resolve_system(class_sys)
         self._arc(cls, node)
     def _write_semantic_event(self, event: InteractionEvent) -> None:
         node = self._create_node()
