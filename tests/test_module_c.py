@@ -23,6 +23,52 @@ class ModuleCTests(unittest.IsolatedAsyncioTestCase):
         self.outcomes = []
         self.c.set_application_handler(self.outcomes.append)
 
+    async def test_default_policy_accepts_components_from_any_interface_catalog(self):
+        model = {
+            "id": "another_interface",
+            "title": "Another interface",
+            "components": [
+                {"id": "generic_panel_42", "typeId": "window", "props": {"visible": False}},
+            ],
+            "links": [],
+        }
+        repo = MemoryRepository()
+        repo.register("another_interface", model)
+        runtime = MemoryRuntime()
+        c = ModuleC(repo, runtime)
+        cmd = CommandBtoC(
+            "generic-1", "another_interface", "user", "v1",
+            "generic_panel_42", "visible", False, True,
+            "generic catalog rule", "generic-rule",
+        )
+        result = await c.apply(cmd)
+        self.assertEqual(result.status, "applied")
+        self.assertTrue(component_by_id(
+            (await c.state("another_interface"))[1], "generic_panel_42"
+        )["props"]["visible"])
+
+    async def test_explicit_policy_remains_restrictive(self):
+        model = {
+            "id": "another_interface",
+            "title": "Another interface",
+            "components": [
+                {"id": "generic_panel_42", "typeId": "window", "props": {"visible": False}},
+            ],
+            "links": [],
+        }
+        repo = MemoryRepository()
+        repo.register("another_interface", model)
+        c = ModuleC(repo, MemoryRuntime(), policy=__import__(
+            "module_c.model", fromlist=["AdaptationPolicy"]
+        ).AdaptationPolicy({"some_other_component": {"visible"}}))
+        cmd = CommandBtoC(
+            "generic-2", "another_interface", "user", "v1",
+            "generic_panel_42", "visible", False, True,
+            "generic catalog rule", "generic-rule",
+        )
+        result = await c.apply(cmd)
+        self.assertEqual(result.failure_reason, "unsupported_property")
+
     async def test_apply_idempotence_and_conflict(self):
         first = await self.c.apply(command())
         second = await self.c.apply(command())
