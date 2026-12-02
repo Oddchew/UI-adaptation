@@ -7,6 +7,7 @@ from dataclasses import replace
 from module_a import ModuleA, ModuleAConfig, InMemoryStorage, InteractionEvent, EventType
 from module_b import ModuleB, CommandBtoC
 from module_c import ModuleC, MemoryRepository, SQLiteRepository, MemoryRuntime, default_model, component_by_id
+from module_c.model import component_by_semantic_role
 from module_c.model import AdaptationPolicy
 
 
@@ -227,6 +228,37 @@ class ModuleCTests(unittest.IsolatedAsyncioTestCase):
         await a.handle_event(event('6', EventType.ERROR, 'next'))
         self.assertTrue(component_by_id((await demo_c.state('python_tutor_model', 'u', 'next'))[1], 'hints_panel')['props']['visible'])
         a.dispose()
+
+
+class SemanticRoleModelTests(unittest.TestCase):
+    def test_component_is_resolved_by_semantic_role_not_component_id(self):
+        model = {
+            "id": "arbitrary_interface",
+            "title": "Arbitrary",
+            "components": [
+                {"id": "cmp_987", "typeId": "button", "semanticRole": "primary_action", "props": {"visible": True}},
+                {"id": "cmp_654", "typeId": "window", "semanticRole": "content_region", "props": {"visible": True}},
+            ],
+            "links": [],
+        }
+        self.assertEqual(
+            component_by_semantic_role(model, "primary_action")["id"],
+            "cmp_987",
+        )
+        self.assertIsNone(component_by_semantic_role(model, "missing_role"))
+
+    def test_ambiguous_semantic_role_is_rejected(self):
+        model = {
+            "id": "arbitrary_interface",
+            "title": "Arbitrary",
+            "components": [
+                {"id": "cmp_1", "typeId": "button", "semanticRole": "primary_action", "props": {"visible": True}},
+                {"id": "cmp_2", "typeId": "button", "semanticRole": "primary_action", "props": {"visible": True}},
+            ],
+            "links": [],
+        }
+        with self.assertRaisesRegex(ValueError, "ambiguous_semantic_role"):
+            component_by_semantic_role(model, "primary_action")
 
 
 if __name__ == '__main__':
