@@ -154,6 +154,38 @@ class AdaptationRule:
 
 DEFAULT_RULES: list[AdaptationRule] = [
     AdaptationRule(
+        id="R_user_hide_event_target",
+        description="Скрыть элемент, для которого получено событие скрытия",
+        priority=0,
+        trigger=RuleTrigger(
+            kind=TriggerKind.EVENT_PATTERN,
+            event_type="hint_hide",
+            threshold=1,
+        ),
+        action=RuleAction(
+            target_element_id="$event_element",
+            property="visible",
+            old_value=True,
+            new_value=False,
+        ),
+    ),
+    AdaptationRule(
+        id="R_user_open_event_target",
+        description="Показать элемент, для которого получено событие открытия",
+        priority=0,
+        trigger=RuleTrigger(
+            kind=TriggerKind.EVENT_PATTERN,
+            event_type="block_open",
+            threshold=1,
+        ),
+        action=RuleAction(
+            target_element_id="$event_element",
+            property="visible",
+            old_value=False,
+            new_value=True,
+        ),
+    ),
+    AdaptationRule(
         id="R_hint_after_2_errors",
         description="Показать панель подсказок после повторных ошибок",
         priority=1,
