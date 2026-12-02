@@ -68,8 +68,7 @@ from module_a import (  # noqa: E402
 )
 from module_b import ModuleB  # noqa: E402
 from module_c import ModuleC, SQLiteRepository, default_model, display_state
-from module_c.model import AdaptationPolicy, model_fingerprint
-from module_c.catalog import ADAPTABLE_PROPERTIES
+from module_c.model import model_fingerprint
 from integration.sc_event_agent import ScEventTriggerAgent
 
 PORT = int(os.environ.get("MODULE_A_PORT", "8765"))
@@ -380,12 +379,6 @@ async def _ensure_interface(interface_id: str) -> None:
                 )
         elif current is None:
             raise KeyError(f"unknown interface: {interface_id}")
-        else:
-            model = current[1]
-        allowed = dict(_module_c.policy.allowed)
-        for component in model["components"]:
-            allowed[component["id"]] = set(ADAPTABLE_PROPERTIES)
-        _module_c.policy = AdaptationPolicy(allowed)
 
 
 def _json(handler: BaseHTTPRequestHandler, code: int, payload: Any) -> None:
