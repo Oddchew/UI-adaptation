@@ -511,9 +511,10 @@ class ModuleC:
         async with self._requests_lock:
             key = await self._context_key(command.interface_id, command.user_id, command.session_id)
             async with self._locks.setdefault(key, asyncio.Lock()):
+                incoming_signature = asdict(command)
                 previous = await self.repository.result(command.request_id)
                 if previous:
-                    if previous['command'] != asdict(command):
+                    if previous['command'] != incoming_signature:
                         current_context = await self.repository.current(key)
                         active = current_context[0] if current_context else None
                         return UIResponse(command.request_id, 'rejected', active, 0, 'request_id_conflict')
@@ -526,8 +527,14 @@ class ModuleC:
                 failure = None
                 response_status = 'rejected'
                 required = (command.request_id, command.interface_id, command.user_id, command.base_version_id,
-                            command.target_element_id, command.property, command.rule_id, command.reason)
+                            command.property, command.rule_id, command.reason)
                 if any(not isinstance(v, str) or not v.strip() for v in required): failure = 'missing_required_field'
+                elif command.target_semantic_role is None and (
+                    not isinstance(command.target_element_id, str) or not command.target_element_id.strip()
+                ): failure = 'missing_required_field'
+                elif command.target_semantic_role is not None and (
+                    not isinstance(command.target_semantic_role, str) or not command.target_semantic_role.strip()
+                ): failure = 'missing_required_field'
                 elif not current: failure = 'unknown_interface'
                 elif await self.repository.blocked(key): failure = 'recovery_required'
                 else:
@@ -584,6 +591,20 @@ class ModuleC:
                                         response_status = 'failed'
                                         failure = 'sc_graph_reconciliation_failed'
 
+                    if not failure and command.target_semantic_role is not None:
+                        from .model import component_by_semantic_role
+                        source_model = live_model if callable(read_live_model) else current[1]
+                        try:
+                            resolved = component_by_semantic_role(
+                                source_model, command.target_semantic_role
+                            )
+                        except ValueError:
+                            failure = 'ambiguous_semantic_role'
+                        else:
+                            if resolved is None:
+                                failure = 'unknown_semantic_role'
+                            else:
+                                command.target_element_id = resolved['id']
                     if not failure and before != command.base_version_id:
                         failure = 'stale_base_version'
                     if not failure:
@@ -617,7 +638,7 @@ class ModuleC:
                     component_by_id(candidate, command.target_element_id)['props'][command.property] = command.new_value
                     sc_write_applied = False
                     try:
-                        await self.repository.prepare(command.request_id, key, {'command': asdict(command), 'version_before': before})
+                        await self.repository.prepare(command.request_id, key, {'command': incoming_signature, 'version_before': before})
                         # Optional SC dual-write before screen activation (skipped when
                         # runtime is already ScModelRuntime which writes via ExclusiveScWriter).
                         if self.sc_writer is not None:
@@ -658,7 +679,7 @@ class ModuleC:
                             await self.repository.record(
                                 command.request_id,
                                 {
-                                    'command': asdict(command),
+                                    'command': incoming_signature,
                                     'version_before': before,
                                     'response': asdict(response),
                                     'time': now(),
@@ -668,7 +689,7 @@ class ModuleC:
                             return response
                         response.status = 'applied'
                         response.duration_ms = int((time.monotonic() - started) * 1000)
-                        entry = {'command': asdict(command), 'version_before': before, 'response': asdict(response), 'time': now()}
+                        entry = {'command': incoming_signature, 'version_before': before, 'response': asdict(response), 'time': now()}
                         response.active_version_after = await asyncio.wait_for(self.repository.commit(key, before, candidate, entry), max(0.001, self.timeout - (time.monotonic() - started)))
                     except Exception as exc:
                         if getattr(exc, 'no_mutation', False) and not sc_write_applied:
