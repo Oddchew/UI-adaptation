@@ -726,7 +726,7 @@ class ModuleC:
                             await self.repository.record(
                                 command.request_id,
                                 {
-                                    'command': asdict(command),
+                                    'command': incoming_signature,
                                     'version_before': before,
                                     'response': asdict(response),
                                     'time': now(),
@@ -770,7 +770,7 @@ class ModuleC:
                             await self.repository.set_blocked(key, True)
                 response.duration_ms = int((time.monotonic() - started) * 1000)
                 if response.status != 'applied':
-                    await self.repository.record(command.request_id, {'command': asdict(command), 'version_before': before, 'response': asdict(response), 'time': now()})
+                    await self.repository.record(command.request_id, {'command': incoming_signature, 'version_before': before, 'response': asdict(response), 'time': now()})
                 await self._notify(command, response, before)
                 return response
 
