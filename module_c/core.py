@@ -329,7 +329,9 @@ class ModuleC:
         sc_writer: Any = None,
     ) -> None:
         self.repository, self.runtime, self.timeout = repository, runtime, timeout
-        self.policy = policy or AdaptationPolicy()
+        # An omitted policy is derived from each live interface catalog at apply time.
+        # An explicitly supplied policy remains a strict caller-controlled allow-list.
+        self.policy = policy
         # Optional dual-write mirror into SC (ExclusiveScWriter / NullScWriter).
         # When runtime is already ScModelRuntime, leave sc_writer=None to avoid double write.
         self.sc_writer = sc_writer
@@ -590,7 +592,10 @@ class ModuleC:
                         if component is None:
                             failure = 'unknown_target'
                         else:
-                            failure = self.policy.validate(
+                            policy = self.policy or AdaptationPolicy.from_catalog(
+                                [item["id"] for item in model["components"]]
+                            )
+                            failure = policy.validate(
                                 component, command.property, command.new_value
                             )
                             if not failure and _violates_declared_constraint(command):
