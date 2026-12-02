@@ -288,6 +288,9 @@ async def _bootstrap() -> None:
     asyncio.create_task(retry_outcomes())
 
     async def on_pkg(pkg):
+        # Register/synchronize the SC model before B requests its base version.
+        await _ensure_interface(pkg.interface_id)
+
         # Refresh the active rule set from SC for every package, so edits made
         # in the knowledge base take effect without restarting adaptation.
         if USE_SC_B and _sc_ok:
