@@ -320,6 +320,8 @@ export async function watchInterfaceHtml(
   let refreshAgain = false
   let timer: ReturnType<typeof setTimeout> | null = null
   let lastHtml: string | null = null
+  let lastModel: string | null = null
+  let modelChecking = false
 
   const refresh = async () => {
     if (disposed || refreshing) {
@@ -373,9 +375,43 @@ export async function watchInterfaceHtml(
     if (!disposed && !refreshing) void refresh()
   }, 1000)
 
+  // The adaptation runtime changes SC property links. Some KB builds do not
+  // automatically run the HTML translator for those edits, leaving the live
+  // representation stale even though the authoritative model has changed.
+  const syncModel = async () => {
+    if (disposed || modelChecking) return
+    modelChecking = true
+    try {
+      const response = await fetch(
+        `http://localhost:8765/api/ui-state?interface_id=${encodeURIComponent(modelId)}`,
+        { cache: 'no-store' },
+      )
+      if (!response.ok) throw new Error(`UI state request failed: ${response.status}`)
+      const state = await response.json() as { model: unknown }
+      const model = JSON.stringify(state.model)
+      if (model !== lastModel) {
+        const html = await translateInterfaceToHtml(modelId, sc)
+        if (!disposed) {
+          lastModel = model
+          if (html !== lastHtml) {
+            lastHtml = html
+            onHtml(html)
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Failed to synchronize HTML preview with UI model', err)
+    } finally {
+      modelChecking = false
+    }
+  }
+  void syncModel()
+  const modelPoll = setInterval(() => void syncModel(), 2000)
+
   return async () => {
     disposed = true
     clearInterval(poll)
+    clearInterval(modelPoll)
     if (timer) {
       clearTimeout(timer)
       timer = null
