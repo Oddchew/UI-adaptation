@@ -198,10 +198,7 @@ class ScMemoryStorage(IStorage):
         try:
             from sc_client.client import erase_elements  # type: ignore
 
-            try:
-                erase_elements(addrs)
-            except TypeError:
-                erase_elements(*addrs)
+            erase_elements(*addrs)
         except Exception as e:
             logger.debug("erase_elements skip: %s", e)
 
@@ -557,10 +554,7 @@ class ScMemoryStorage(IStorage):
             for addr in (row.get("_attribute"), row.get("_relation_arc"))
         ]
         if arcs:
-            try:
-                erase_elements(arcs)
-            except TypeError:
-                erase_elements(*arcs)
+            erase_elements(*arcs)
         status_node = self._keynode("concept_event_processing_status_" + status)
         self._create_object_relation(event_node, "nrel_event_processing_status", status_node)
 
@@ -615,10 +609,7 @@ class ScMemoryStorage(IStorage):
         ]
         if not arcs:
             return
-        try:
-            erase_elements(arcs)
-        except TypeError:
-            erase_elements(*arcs)
+        erase_elements(*arcs)
     def _write_event_graph(
         self, event: InteractionEvent, status: Optional[str] = None
     ) -> Any:
