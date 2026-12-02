@@ -234,6 +234,7 @@ class ModuleB:
             user_id=pkg.user_id,
             base_version_id=version,
             target_element_id=chosen.target_element_id,
+            target_semantic_role=chosen.target_semantic_role,
             property=chosen.property,
             old_value=chosen.old_value,
             new_value=chosen.new_value,
