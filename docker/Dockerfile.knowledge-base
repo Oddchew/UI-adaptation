@@ -40,10 +40,9 @@ WORKDIR /ostis-ui
 RUN conan install . -s build_type=Release -s compiler.cppstd=17 -s '&:compiler.cppstd=20' --build=missing
 RUN --mount=type=cache,target=/ccache/ \
     cmake --preset release-conan && \
-    (cmake --build --preset release --parallel 2 \
-      && install -D build/Release/lib/libostis-ui-html-translator.so \
-        /example-app/build/Release/extensions/libostis-ui-html-translator.so \
-      || echo "WARN: HTML translator build failed; knowledge-base will run without it")
+    cmake --build --preset release --parallel 2 && \
+    install -D build/Release/lib/libostis-ui-html-translator.so \
+      /example-app/build/Release/extensions/libostis-ui-html-translator.so
 
 WORKDIR /example-app
 
