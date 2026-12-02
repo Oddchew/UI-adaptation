@@ -242,6 +242,53 @@ class ModuleCTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SemanticRoleCommandTests(unittest.IsolatedAsyncioTestCase):
+    async def test_demo_selection_changes_login_primary_action_color(self):
+        interface_id = 'ex_login'
+        model = {
+            'id': interface_id,
+            'title': 'Login',
+            'components': [
+                {'id': 'ex_login_cmp_10', 'typeId': 'button',
+                 'semanticRole': 'primary_action',
+                 'props': {'background_color': '#2f6fed'}},
+            ],
+            'links': [],
+        }
+        repo = MemoryRepository()
+        repo.register(interface_id, model)
+        c = ModuleC(repo, MemoryRuntime())
+        cfg = ModuleAConfig(COLD_START_THRESHOLD=10, PERIODIC_SNAPSHOT_MS=0)
+        a = ModuleA(InMemoryStorage(cfg), cfg)
+        b = ModuleB(rules=[{
+            'id': 'R_demo_login_primary_action',
+            'priority': 0,
+            'trigger': {'kind': 'event_pattern', 'event_type': 'ui_interaction',
+                        'interface_id': interface_id, 'element_id': 'ex_login_cmp_10',
+                        'action_id': 'select_component', 'threshold': 1},
+            'action': {'target_element_id': '$semantic_role:primary_action',
+                       'property': 'background_color', 'old_value': '#2f6fed',
+                       'new_value': '#16a34a'},
+        }])
+        b.set_version_provider(c.active_version)
+        b.set_command_handler(c.apply)
+        c.set_application_handler(a.handle_application_result)
+        a.set_package_handler(b.handle_package)
+        event = InteractionEvent(
+            id='demo-select-1', user_id='student_demo', interface_id=interface_id,
+            session_id='demo-session', event_type=EventType.UI_INTERACTION,
+            timestamp=datetime.now(timezone.utc).isoformat(),
+            element_id='ex_login_cmp_10', action_id='select_component',
+        )
+        try:
+            await a.handle_event(event)
+            _, state = await c.state(interface_id, 'student_demo', 'demo-session')
+            self.assertEqual(
+                component_by_id(state, 'ex_login_cmp_10')['props']['background_color'],
+                '#16a34a',
+            )
+        finally:
+            a.dispose()
+
     async def test_arbitrary_interface_adapts_end_to_end_by_semantic_role(self):
         interface_id = "calendar_variant_42"
         model = {
