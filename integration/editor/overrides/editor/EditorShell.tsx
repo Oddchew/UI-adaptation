@@ -488,6 +488,8 @@ export function EditorShell() {
         canSelect={session.canSelect}
         canCopy={session.canCopy}
         canPaste={session.canPaste}
+        htmlTranslatorAvailable={false}
+        canPreview={false}
         scConnected={session.scConnected}
         scBusy={session.scBusy}
         scMessage={session.scMessage}
@@ -516,6 +518,7 @@ export function EditorShell() {
         onPaste={session.pasteFromClipboard}
         onUndo={session.undo}
         onRedo={session.redo}
+        onPreview={() => undefined}
         onReconnect={() => {
           void session.reconnect()
         }}
@@ -590,12 +593,18 @@ export function EditorShell() {
               }
             }}
           />
-          {session.selected ? (
+          {session.selectedIds.length > 0 ? (
             <PropertiesPanel
-              selected={session.selected}
+              selection={session.model.components.filter((component) =>
+                session.selectedIds.includes(component.id),
+              )}
               components={session.model.components}
               links={session.model.links}
-              onPatch={session.patchProps}
+              onPatch={(ids, patch) => {
+                for (const id of ids) {
+                  session.patchProps(id, patch)
+                }
+              }}
               onDelete={session.deleteSelected}
               onMoveLayer={session.moveSelectedLayer}
               canMoveUp={session.canMoveUp}

@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
 
+import { useT } from '../i18n'
+import type { MessageKey } from '../i18n'
 import type { ComponentTypeId } from '../model/types'
 import { PanelHeadLabel } from './PanelHeadLabel'
 import { LIBRARY_TREE, type LibraryNode } from './libraryTree'
 
-function filterTree(nodes: LibraryNode[], query: string): LibraryNode[] {
+function filterTree(nodes: LibraryNode[], query: string, t: (key: MessageKey) => string): LibraryNode[] {
   const q = query.trim().toLowerCase()
   if (!q) {
     return nodes
@@ -13,14 +15,14 @@ function filterTree(nodes: LibraryNode[], query: string): LibraryNode[] {
   const result: LibraryNode[] = []
   for (const node of nodes) {
     if (node.typeId) {
-      if (node.label.toLowerCase().includes(q)) {
+      if (t(node.labelKey).toLowerCase().includes(q)) {
         result.push(node)
       }
       continue
     }
 
-    const children = filterTree(node.children ?? [], q)
-    if (children.length > 0 || node.label.toLowerCase().includes(q)) {
+    const children = filterTree(node.children ?? [], q, t)
+    if (children.length > 0 || t(node.labelKey).toLowerCase().includes(q)) {
       result.push({
         ...node,
         children: children.length > 0 ? children : node.children,
@@ -43,6 +45,7 @@ function TreeItem({
   onPlace: (typeId: ComponentTypeId) => void
   depth: number
 }) {
+  const t = useT()
   const hasChildren = Boolean(node.children?.length)
   const isOpen = openIds.has(node.id)
 
@@ -65,7 +68,7 @@ function TreeItem({
         <span className="tree-twist">
           {hasChildren ? (isOpen ? '▾' : '▸') : '·'}
         </span>
-        <span>{node.label}</span>
+        <span>{t(node.labelKey)}</span>
       </button>
       {hasChildren && isOpen ? (
         <ul className="tree-list">
@@ -90,13 +93,14 @@ type LibraryPanelProps = {
 }
 
 export function LibraryPanel({ onPlaceType }: LibraryPanelProps) {
+  const t = useT()
   const [collapsed, setCollapsed] = useState(false)
   const [query, setQuery] = useState('')
   const [openIds, setOpenIds] = useState<Set<string>>(
     () => new Set(['layout', 'input', 'display', 'dialog', 'tutor']),
   )
 
-  const visible = useMemo(() => filterTree(LIBRARY_TREE, query), [query])
+  const visible = useMemo(() => filterTree(LIBRARY_TREE, query, t), [query, t])
 
   function toggle(id: string) {
     setOpenIds((prev) => {
