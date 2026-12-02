@@ -228,7 +228,7 @@ public:
   const client = new ScClient(`ws://${window.location.hostname || 'localhost'}:8090/ws_json`);
   const requiredKeynodes = [
     'concept_interaction_event', 'concept_ui_interaction_event',
-    'concept_successful_action_event', 'concept_error_event',
+    'concept_successful_action_event', 'concept_error_event', 'concept_hint_hide_event',
     'concept_event_processing_status_pending', 'concept_ui_event_session',
     'ui_adaptation_event_trigger_queue', 'nrel_event_id',
     'nrel_event_schema_version', 'nrel_event_user', 'nrel_event_interface',
@@ -296,7 +296,9 @@ public:
       ? 'concept_error_event'
       : eventType === 'successful_action'
         ? 'concept_successful_action_event'
-        : 'concept_ui_interaction_event';
+        : eventType === 'hint_hide'
+          ? 'concept_hint_hide_event'
+          : 'concept_ui_interaction_event';
     const timestamp = new Date().toISOString();
     const fields = [
       ['nrel_event_id', eventId], ['nrel_event_schema_version', '1'],
@@ -365,11 +367,30 @@ public:
     if (!target || (target instanceof HTMLButtonElement && target.disabled)) return;
     const element = componentFor(target);
     if (!element) return;
-    void record({
-      eventType: 'ui_interaction', elementId: element.id,
-      elementType: element.tagName.toLowerCase(),
-      actionId: ACTION_IDS[element.id] || 'click', label: safeLabel(element),
-    });
+    const actionId = ACTION_IDS[element.id] || 'click';
+    const details = {
+      elementId: element.id, elementType: element.tagName.toLowerCase(),
+      actionId, label: safeLabel(element),
+    };
+    if (INTERFACE_ID === 'ex_login' && actionId === 'demo_hide_login_hint') {
+      void record({ ...details, eventType: 'hint_hide' });
+      return;
+    }
+    void record({ ...details, eventType: 'ui_interaction' });
+    if (INTERFACE_ID === 'ex_login' && actionId === 'auth_submit') {
+      // Explicitly simulated authorization: no credentials are read or sent.
+      let status = document.getElementById('ostis-demo-login-status');
+      if (!status) {
+        status = document.createElement('div');
+        status.id = 'ostis-demo-login-status';
+        status.setAttribute('role', 'status');
+        status.style.cssText = 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:10000;padding:12px 18px;background:#fff0f0;color:#9b1c1c;border:1px solid #e8a0a0;border-radius:8px;font:14px sans-serif;max-width:90vw';
+        document.body.appendChild(status);
+      }
+      status.textContent = 'Демо: неудачная попытка входа (имитация авторизации)';
+      void record({ ...details, eventType: 'error', errorCode: 'demo_invalid_credentials',
+        message: 'Simulated login failure; no credentials were checked' });
+    }
   }, true);
   document.addEventListener('change', (event) => {
     const target = event.target instanceof Element ? event.target : null;
@@ -1742,6 +1763,9 @@ const outputIDs = )"
         + jsArray(outputIDs) + R"(;
 const actionId = )"
         + JSStringLiteral(actionID) + R"(;
+// These demo actions are handled by the interaction logger, not an SC auth agent.
+if (document.body.dataset.ostisInterfaceId === 'ex_login' &&
+    (actionId === 'auth_submit' || actionId === 'demo_hide_login_hint')) return;
 if (!trigger) throw new Error('Trigger component is not found: )"
         + triggerID + R"(');
 
