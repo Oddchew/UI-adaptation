@@ -36,7 +36,7 @@ ex_login_cmp_1_width
 
 ex_login_cmp_1_height
 <- concept_ui_height;
-=> nrel_ui_value: [500];
+=> nrel_ui_value: [600];
 -> ex_login_cmp_1;;
 
 ex_login_cmp_1_order
@@ -341,7 +341,7 @@ ex_login_cmp_3_opacity
 
 ex_login_cmp_3_text_value
 <- concept_ui_text_value;
-=> nrel_ui_value: [Добро пожаловать];
+=> nrel_ui_value: [Демо входа];
 -> ex_login_cmp_3;;
 
 ex_login_cmp_3_tooltip
@@ -1715,3 +1715,149 @@ ex_login_cmp_1 => nrel_ui_contains: ex_login_cmp_9;;
 ex_login_cmp_1 => nrel_ui_contains: ex_login_cmp_10;;
 ex_login_cmp_1 => nrel_ui_contains: ex_login_cmp_11;;
 ex_login_cmp_1 => nrel_ui_contains: ex_login_cmp_12;;
+
+// Initially hidden assistance region; clicking it requests semantic dismissal.
+ex_login_cmp_13
+<- concept_ui_button;;
+
+ex_login_cmp_13 => nrel_ui_id: [ex_login_cmp_13];;
+ex_login_cmp_13 => nrel_ui_semantic_role: ui_role_assistance_region;;
+
+ex_login_cmp_13_name
+<- concept_ui_name;
+=> nrel_ui_value: [Подсказка при ошибках входа];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_x
+<- concept_ui_x;
+=> nrel_ui_value: [120];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_y
+<- concept_ui_y;
+=> nrel_ui_value: [534];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_width
+<- concept_ui_width;
+=> nrel_ui_value: [320];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_height
+<- concept_ui_height;
+=> nrel_ui_value: [76];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_order
+<- concept_ui_order;
+=> nrel_ui_value: [13];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_visible
+<- concept_ui_visible;
+=> nrel_ui_value: [false];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_enabled
+<- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_opacity
+<- concept_ui_opacity;
+=> nrel_ui_value: [1];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_text_value
+<- concept_ui_text_value;
+=> nrel_ui_value: [Проверьте раскладку и Caps Lock. Забыли пароль? Воспользуйтесь восстановлением. Нажмите сюда, чтобы скрыть подсказку.];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_tooltip
+<- concept_ui_tooltip;
+=> nrel_ui_value: [Скрыть подсказку];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_action_id
+<- concept_ui_action_id;
+=> nrel_ui_value: [demo_hide_login_hint];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_background_color
+<- concept_ui_background_color;
+=> nrel_ui_value: [#fff3cd];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_color
+<- concept_ui_color;
+=> nrel_ui_value: [#594315];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_border_color
+<- concept_ui_border_color;
+=> nrel_ui_value: [#d9ad47];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_border_width
+<- concept_ui_border_width;
+=> nrel_ui_value: [1];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_border_style
+<- concept_ui_border_style;
+=> nrel_ui_value: [solid];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_corner_radius
+<- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_font_size
+<- concept_ui_font_size;
+=> nrel_ui_value: [12];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_font_weight
+<- concept_ui_font_weight;
+=> nrel_ui_value: [normal];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_text_align
+<- concept_ui_text_align;
+=> nrel_ui_value: [center];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_padding
+<- concept_ui_padding;
+=> nrel_ui_value: [0];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_margin
+<- concept_ui_margin;
+=> nrel_ui_value: [0];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_min_width
+<- concept_ui_min_width;
+=> nrel_ui_value: [0];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_min_height
+<- concept_ui_min_height;
+=> nrel_ui_value: [0];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_max_width
+<- concept_ui_max_width;
+=> nrel_ui_value: [0];
+-> ex_login_cmp_13;;
+
+ex_login_cmp_13_max_height
+<- concept_ui_max_height;
+=> nrel_ui_value: [0];
+-> ex_login_cmp_13;;
+
+
+ex_login => nrel_ui_has_component: ex_login_cmp_13;;
+ex_login_cmp_1 => nrel_ui_contains: ex_login_cmp_13;;
