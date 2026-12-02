@@ -21,6 +21,7 @@ class RuleMatch:
     source_event_ids: list[str]
     priority: int
     constraints: list[str]
+    target_semantic_role: Optional[str] = None
 
 
 def _et_value(et: Any) -> str:
@@ -323,6 +324,12 @@ def evaluate_declarative_rules(
             if target_event is None:
                 continue
             target_element_id = target_event.element_id
+        semantic_role = None
+        if target_element_id.startswith("$semantic_role:"):
+            semantic_role = target_element_id.partition(":")[2].strip()
+            if not semantic_role:
+                continue
+            target_element_id = ""
         # Adjust priority: lower priority number = preferred.
         # Positive effectiveness lowers effective priority (boosts rule).
         adj = 0
@@ -342,6 +349,7 @@ def evaluate_declarative_rules(
                 source_event_ids=src_ids,
                 priority=rule.priority + adj,
                 constraints=list(rule.constraints),
+                target_semantic_role=semantic_role,
             )
         )
     return matches
