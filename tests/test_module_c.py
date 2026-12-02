@@ -231,6 +231,58 @@ class ModuleCTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SemanticRoleCommandTests(unittest.IsolatedAsyncioTestCase):
+    async def test_arbitrary_interface_adapts_end_to_end_by_semantic_role(self):
+        interface_id = "calendar_variant_42"
+        model = {
+            "id": interface_id,
+            "title": "Arbitrary calendar",
+            "components": [
+                {"id": "node_731", "typeId": "window", "semanticRole": "content_region",
+                 "props": {"visible": False}},
+            ],
+            "links": [],
+        }
+        repo = MemoryRepository()
+        repo.register(interface_id, model)
+        runtime = MemoryRuntime()
+        c = ModuleC(repo, runtime)
+        cfg = ModuleAConfig(COLD_START_THRESHOLD=10, PERIODIC_SNAPSHOT_MS=0)
+        a = ModuleA(InMemoryStorage(cfg), cfg)
+        b = ModuleB(rules=[{
+            "id": "R_show_content_region",
+            "priority": 1,
+            "trigger": {
+                "kind": "event_pattern",
+                "event_type": "block_open",
+                "threshold": 1,
+            },
+            "action": {
+                "target_element_id": "$semantic_role:content_region",
+                "property": "visible",
+                "old_value": False,
+                "new_value": True,
+            },
+        }])
+        b.set_version_provider(c.active_version)
+        b.set_command_handler(c.apply)
+        c.set_application_handler(a.handle_application_result)
+        a.set_package_handler(b.handle_package)
+        event = InteractionEvent(
+            id="event-1",
+            user_id="user-1",
+            interface_id=interface_id,
+            session_id="session-1",
+            event_type=EventType.BLOCK_OPEN,
+            timestamp=datetime.now(timezone.utc).isoformat(),
+            element_id="runtime_generated_node",
+        )
+        try:
+            await a.handle_event(event)
+            _, state = await c.state(interface_id, "user-1", "session-1")
+            self.assertTrue(component_by_id(state, "node_731")["props"]["visible"])
+        finally:
+            a.dispose()
+
     async def test_module_c_resolves_semantic_role_before_applying(self):
         model = {
             "id": "ui",
