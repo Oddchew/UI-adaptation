@@ -7,7 +7,7 @@ from dataclasses import replace
 from module_a import ModuleA, ModuleAConfig, InMemoryStorage, InteractionEvent, EventType
 from module_b import ModuleB, CommandBtoC
 from module_c import ModuleC, MemoryRepository, SQLiteRepository, MemoryRuntime, default_model, component_by_id
-from module_c.model import component_by_semantic_role
+from module_c.model import component_by_semantic_role, normalize_model
 from module_c.model import AdaptationPolicy
 
 
@@ -17,6 +17,17 @@ def command(**changes):
 
 
 class ModuleCTests(unittest.IsolatedAsyncioTestCase):
+    async def test_legacy_tutor_snapshot_receives_semantic_roles(self):
+        legacy = default_model()
+        for component in legacy['components']:
+            component.pop('semanticRole', None)
+
+        migrated = normalize_model(legacy, 'python_tutor_model')
+
+        self.assertEqual(component_by_semantic_role(migrated, 'assistance_region')['id'], 'hints_panel')
+        self.assertEqual(component_by_semantic_role(migrated, 'history_region')['id'], 'history_content')
+        self.assertTrue(all('semanticRole' not in component for component in legacy['components']))
+
     async def asyncSetUp(self):
         self.repo = MemoryRepository()
         self.repo.register('ui', default_model('ui'))

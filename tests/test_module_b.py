@@ -147,7 +147,7 @@ async def run() -> None:
     r = await b.decide(make_pkg(errors=3, n_pad=1))
     assert_(r.status == DecisionStatus.COMMAND and r.command is not None, "R1 command")
     assert_(r.command is not None and r.command.rule_id == "R_hint_after_2_errors", "R1 rule")
-    assert_(r.command is not None and r.command.target_element_id == "hints_panel", "R1 target")
+    assert_(r.command is not None and r.command.target_semantic_role == "assistance_region", "R1 target")
     assert_(r.command is not None and r.command.property == "visible" and r.command.new_value is True, "R1 val")
 
     async def applied(cmd):
@@ -182,7 +182,7 @@ async def run() -> None:
     r = await b.decide(make_pkg(helps=4))
     assert_(r.status == DecisionStatus.COMMAND and r.command is not None, "history command")
     assert_(r.command is not None and r.command.rule_id == "R_collapse_history_on_help_without_check", "history rule")
-    assert_(r.command is not None and r.command.target_element_id == "history_content" and r.command.property == "visible" and r.command.new_value is False, "history property")
+    assert_(r.command is not None and r.command.target_semantic_role == "history_region" and r.command.property == "visible" and r.command.new_value is False, "history property")
 
     b.reset_anti_flicker()
     r = await b.decide(make_pkg(successes=3))
