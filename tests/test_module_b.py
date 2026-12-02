@@ -287,6 +287,43 @@ async def run() -> None:
         "semantic role selector is carried to Module C",
     )
 
+    # A reversible demo action must follow the latest click, even when both
+    # action IDs are still present in the observation window.
+    toggle_rules = [
+        {
+            "id": f"R_demo_{action}", "priority": 0, "repeatable": True,
+            "trigger": {"kind": "event_pattern", "event_type": "ui_interaction",
+                        "interface_id": "ex_login", "element_id": element,
+                        "action_id": action, "threshold": 1},
+            "action": {"target_element_id": "$semantic_role:primary_action",
+                       "property": "background_color", "old_value": old,
+                       "new_value": new},
+        }
+        for action, element, old, new in (
+            ("auth_submit", "ex_login_cmp_10", "#2f6fed", "#16a34a"),
+            ("auth_guest", "ex_login_cmp_11", "#16a34a", "#2f6fed"),
+        )
+    ]
+    toggle_b = ModuleB(rules=toggle_rules)
+    toggle_b.set_version_provider(lambda _: "ui_v1")
+    toggle_b.set_command_handler(applied)
+    toggle_pkg = make_pkg()
+    toggle_pkg.interface_id = "ex_login"
+    for index, (action, element, expected) in enumerate((
+        ("auth_submit", "ex_login_cmp_10", "#16a34a"),
+        ("auth_guest", "ex_login_cmp_11", "#2f6fed"),
+        ("auth_submit", "ex_login_cmp_10", "#16a34a"),
+    )):
+        toggle_pkg.interaction_events.append(InteractionEvent(
+            id=f"toggle_{index}", user_id="u1", interface_id="ex_login",
+            session_id="demo", event_type=EventType.UI_INTERACTION,
+            timestamp=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            element_id=element, action_id=action,
+        ))
+        command = await toggle_b.handle_package(toggle_pkg)
+        assert_(command is not None and command.new_value == expected,
+                f"repeatable demo toggle {index}")
+
     print(f"\n\npassed={passed} failed={failed}")
     for e in errors:
         print(" -", e)

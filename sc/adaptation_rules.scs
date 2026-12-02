@@ -28,6 +28,9 @@ nrel_rule_priority
 nrel_rule_enabled
 => nrel_main_idtf: [правило включено] (* <- lang_ru;; *);;
 
+nrel_rule_repeatable
+=> nrel_main_idtf: [правило можно применять повторно] (* <- lang_ru;; *);;
+
 nrel_rule_respect_hint_hidden
 => nrel_main_idtf: [учитывать скрытие подсказок] (* <- lang_ru;; *);;
 
@@ -232,6 +235,7 @@ rule_R_demo_login_primary_action => nrel_rule_id: [R_demo_login_primary_action];
 rule_R_demo_login_primary_action => nrel_rule_description: [Подсветить основное действие после нажатия в HTML];;
 rule_R_demo_login_primary_action => nrel_rule_priority: [0];;
 rule_R_demo_login_primary_action => nrel_rule_enabled: [true];;
+rule_R_demo_login_primary_action => nrel_rule_repeatable: [true];;
 rule_R_demo_login_primary_action => nrel_rule_has_trigger: rule_R_demo_login_primary_action_trigger;;
 rule_R_demo_login_primary_action => nrel_rule_has_action: rule_R_demo_login_primary_action_action;;
 
@@ -251,6 +255,34 @@ rule_R_demo_login_primary_action_action => nrel_action_target_element: [$semanti
 rule_R_demo_login_primary_action_action => nrel_action_property: [background_color];;
 rule_R_demo_login_primary_action_action => nrel_action_old_value: [#2f6fed];;
 rule_R_demo_login_primary_action_action => nrel_action_new_value: [#16a34a];;
+
+// Для повторяемого показа гостевой вход возвращает основную кнопку к синему.
+rule_R_demo_login_guest_reset
+<- concept_adaptation_rule;;
+rule_R_demo_login_guest_reset => nrel_rule_id: [R_demo_login_guest_reset];;
+rule_R_demo_login_guest_reset => nrel_rule_description: [Вернуть исходный цвет кнопки входа после выбора гостя];;
+rule_R_demo_login_guest_reset => nrel_rule_priority: [0];;
+rule_R_demo_login_guest_reset => nrel_rule_enabled: [true];;
+rule_R_demo_login_guest_reset => nrel_rule_repeatable: [true];;
+rule_R_demo_login_guest_reset => nrel_rule_has_trigger: rule_R_demo_login_guest_reset_trigger;;
+rule_R_demo_login_guest_reset => nrel_rule_has_action: rule_R_demo_login_guest_reset_action;;
+
+rule_R_demo_login_guest_reset_trigger
+<- concept_rule_trigger;;
+rule_R_demo_login_guest_reset_trigger => nrel_trigger_kind: concept_trigger_kind_event_pattern;;
+rule_R_demo_login_guest_reset_trigger => nrel_trigger_event_type: concept_ui_interaction_event;;
+rule_R_demo_login_guest_reset_trigger => nrel_trigger_interface_id: [ex_login];;
+rule_R_demo_login_guest_reset_trigger => nrel_trigger_element_id: [ex_login_cmp_11];;
+rule_R_demo_login_guest_reset_trigger => nrel_trigger_action_id: [auth_guest];;
+rule_R_demo_login_guest_reset_trigger => nrel_trigger_threshold: [1];;
+rule_R_demo_login_guest_reset_trigger => nrel_trigger_op: concept_compare_op_gte;;
+
+rule_R_demo_login_guest_reset_action
+<- concept_rule_action;;
+rule_R_demo_login_guest_reset_action => nrel_action_target_element: [$semantic_role:primary_action];;
+rule_R_demo_login_guest_reset_action => nrel_action_property: [background_color];;
+rule_R_demo_login_guest_reset_action => nrel_action_old_value: [#16a34a];;
+rule_R_demo_login_guest_reset_action => nrel_action_new_value: [#2f6fed];;
 
 // R1: показать подсказки после ≥2 ошибок
 rule_R_hint_after_2_errors

@@ -187,6 +187,7 @@ def rule_dict_from_sc_payload(data: dict[str, Any]) -> Optional[AdaptationRule]:
             ),
             priority=int(_parse_number(data.get("priority"), 100)),
             enabled=_parse_bool(data.get("enabled"), True),
+            repeatable=_parse_bool(data.get("repeatable"), False),
             description=str(data.get("description") or ""),
             respect_hint_hidden=_parse_bool(data.get("respect_hint_hidden"), False),
             constraints=list(data.get("constraints") or []),
@@ -380,6 +381,7 @@ def _read_sc_rule_graphs(writer: Any) -> list[AdaptationRule]:
                 "description": _sc_scalar(writer, rule_node, "nrel_rule_description") or "",
                 "priority": _sc_scalar(writer, rule_node, "nrel_rule_priority") or 100,
                 "enabled": _sc_scalar(writer, rule_node, "nrel_rule_enabled"),
+                "repeatable": _sc_scalar(writer, rule_node, "nrel_rule_repeatable"),
                 "respect_hint_hidden": _sc_scalar(
                     writer, rule_node, "nrel_rule_respect_hint_hidden"
                 ),
@@ -516,6 +518,7 @@ def _seed_sc_rule_graph(writer: Any, rule: AdaptationRule) -> None:
         ("nrel_rule_description", rule.description),
         ("nrel_rule_priority", rule.priority),
         ("nrel_rule_enabled", str(rule.enabled).lower()),
+        ("nrel_rule_repeatable", str(rule.repeatable).lower()),
         ("nrel_rule_respect_hint_hidden", str(rule.respect_hint_hidden).lower()),
     ):
         _create_sc_scalar_relation(writer, rule_node, relation, value)

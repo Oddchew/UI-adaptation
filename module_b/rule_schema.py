@@ -91,6 +91,7 @@ class AdaptationRule:
     action: RuleAction
     priority: int = 100  # меньше = важнее (минимальное вмешательство)
     enabled: bool = True
+    repeatable: bool = False
     description: str = ""
     # не применять, если пользователь скрыл подсказки (для hint-правил)
     respect_hint_hidden: bool = False
@@ -144,6 +145,7 @@ class AdaptationRule:
             ),
             priority=int(data.get("priority", 100)),
             enabled=bool(data.get("enabled", True)),
+            repeatable=bool(data.get("repeatable", False)),
             description=str(data.get("description", "")),
             respect_hint_hidden=bool(data.get("respect_hint_hidden", False)),
             constraints=list(data.get("constraints") or []),

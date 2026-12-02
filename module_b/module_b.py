@@ -135,7 +135,7 @@ class ModuleB:
                     getattr(out, 'status', None) == 'applied'
                     or getattr(out, 'success', False)
                     or getattr(out, 'failure_reason', None) == 'no_change_required'
-                ):
+                ) and not any(rule.id == result.command.rule_id and rule.repeatable for rule in self._rules):
                     session = (pkg.interaction_events[-1].session_id or 'default') if pkg.interaction_events else 'default'
                     self._applied.add(self._key(pkg.user_id, result.command.rule_id, session, pkg.interface_id))
             return result.command
@@ -210,7 +210,8 @@ class ModuleB:
             )
         if cfg.ANTI_FLICKER:
             session = (last.session_id or 'default') if last else 'default'
-            matches = [m for m in matches if self._key(pkg.user_id, m.rule_id, session, pkg.interface_id) not in self._applied]
+            repeatable_ids = {rule.id for rule in self._rules if rule.repeatable}
+            matches = [m for m in matches if m.rule_id in repeatable_ids or self._key(pkg.user_id, m.rule_id, session, pkg.interface_id) not in self._applied]
         if not matches:
             return DecisionResult(
                 status=DecisionStatus.REJECTED,

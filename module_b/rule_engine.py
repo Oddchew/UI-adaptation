@@ -241,6 +241,11 @@ def _event_for_target(pkg: PackageAtoB, rule: AdaptationRule) -> Any | None:
 def rule_matches(pkg: PackageAtoB, rule: AdaptationRule) -> bool:
     if not rule.enabled:
         return False
+    if rule.repeatable and rule.trigger.kind == TriggerKind.EVENT_PATTERN:
+        if not pkg.interaction_events or not _event_matches_pattern(
+            pkg.interaction_events[-1], rule.trigger
+        ):
+            return False
     if rule.trigger.kind == TriggerKind.EVENT_SEQUENCE and (
         len(rule.trigger.sequence) < 2
         or any(
