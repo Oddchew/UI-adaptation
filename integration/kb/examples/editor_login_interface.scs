@@ -12,6 +12,7 @@ ex_login_cmp_1
 <- concept_ui_window;;
 
 ex_login_cmp_1 => nrel_ui_id: [ex_login_cmp_1];;
+ex_login_cmp_1 => nrel_ui_semantic_role: ui_role_content_region;;
 
 ex_login_cmp_1_name
 <- concept_ui_name;
@@ -1272,6 +1273,7 @@ ex_login_cmp_10
 <- concept_ui_button;;
 
 ex_login_cmp_10 => nrel_ui_id: [ex_login_cmp_10];;
+ex_login_cmp_10 => nrel_ui_semantic_role: ui_role_primary_action;;
 
 ex_login_cmp_10_name
 <- concept_ui_name;

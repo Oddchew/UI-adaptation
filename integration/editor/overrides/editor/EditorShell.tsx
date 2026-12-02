@@ -605,6 +605,7 @@ export function EditorShell() {
                   session.patchProps(id, patch)
                 }
               }}
+              onSemanticRoleChange={session.patchSemanticRole}
               onDelete={session.deleteSelected}
               onMoveLayer={session.moveSelectedLayer}
               canMoveUp={session.canMoveUp}
