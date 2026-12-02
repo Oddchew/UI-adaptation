@@ -102,6 +102,17 @@ def component_by_id(model: dict, component_id: str) -> dict | None:
     return matches[0] if matches else None
 
 
+def component_by_semantic_role(model: dict, semantic_role: str) -> dict | None:
+    """Resolve one component by its SC-defined semantic role."""
+    matches = [
+        component for component in model['components']
+        if component.get('semanticRole') == semantic_role
+    ]
+    if len(matches) > 1:
+        raise ValueError('ambiguous_semantic_role')
+    return matches[0] if matches else None
+
+
 def model_fingerprint(model: dict) -> str:
     """Return a stable fingerprint for a semantic UI snapshot, independent of SC ordering."""
     components = sorted(
