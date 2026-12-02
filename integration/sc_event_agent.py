@@ -108,4 +108,11 @@ class ScEventTriggerAgent:
                 raise
             except Exception:
                 logger.exception("SC trigger agent poll failed")
+                is_sc_ready = getattr(self.storage, "is_sc_ready", None)
+                connect_sc = getattr(self.storage, "connect_sc", None)
+                if callable(is_sc_ready) and callable(connect_sc) and not is_sc_ready():
+                    try:
+                        await connect_sc(retries=1)
+                    except Exception:
+                        logger.exception("SC trigger agent reconnect failed")
                 await asyncio.sleep(self.poll_interval)

@@ -62,7 +62,7 @@ class HybridStorage(IStorage):
         return False
 
     def is_sc_ready(self) -> bool:
-        return self._sc_ready
+        return self._sc_ready and self._sc.is_connected()
 
     @property
     def sc_storage(self) -> Optional[ScMemoryStorage]:
