@@ -120,6 +120,7 @@ def model_fingerprint(model: dict) -> str:
             {
                 'id': component.get('id'),
                 'typeId': component.get('typeId'),
+                'semanticRole': component.get('semanticRole'),
                 'props': component.get('props', {}),
             }
             for component in model.get('components', [])
