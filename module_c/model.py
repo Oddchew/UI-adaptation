@@ -56,6 +56,11 @@ def normalize_model(model: dict, interface_id: str) -> dict:
                 raise ValueError('invalid_component')
             if item.get('typeId') not in COMPONENT_TYPES or not isinstance(item.get('props'), dict):
                 raise ValueError('invalid_component')
+            semantic_role = item.get('semanticRole')
+            if semantic_role is not None and (
+                not isinstance(semantic_role, str) or not semantic_role.strip()
+            ):
+                raise ValueError('invalid_semantic_role')
             type_by_id[item['id']] = item['typeId']
             for key, value in item['props'].items():
                 if key not in PROPERTY_TYPES:
