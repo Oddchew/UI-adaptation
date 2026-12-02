@@ -230,6 +230,41 @@ async def run() -> None:
     r = await b4.decide(make_pkg(errors=3, n_pad=1))
     assert_(r.status == DecisionStatus.COMMAND, "json file rules")
 
+    # Generic event target: the interface-specific element ID comes only from the event.
+    event_pkg = make_pkg(n_pad=3)
+    event_pkg.interaction_events.append(InteractionEvent(
+        id="open-generic-panel",
+        user_id="u1",
+        interface_id=event_pkg.interface_id,
+        event_type=EventType.BLOCK_OPEN,
+        timestamp=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        element_id="panel_created_by_editor",
+    ))
+    event_rule = [{
+        "id": "R_generic_open",
+        "priority": 1,
+        "trigger": {
+            "kind": "event_pattern",
+            "event_type": "block_open",
+            "threshold": 1,
+        },
+        "action": {
+            "target_element_id": "$event_element",
+            "property": "visible",
+            "old_value": False,
+            "new_value": True,
+        },
+    }]
+    generic_b = ModuleB(rules=event_rule)
+    generic_b.set_version_provider(lambda _: "ui_v1")
+    generic_result = await generic_b.decide(event_pkg)
+    assert_(
+        generic_result.status == DecisionStatus.COMMAND
+        and generic_result.command is not None
+        and generic_result.command.target_element_id == "panel_created_by_editor",
+        "generic event target resolution",
+    )
+
     print(f"\n\npassed={passed} failed={failed}")
     for e in errors:
         print(" -", e)
