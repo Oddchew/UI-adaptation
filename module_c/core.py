@@ -52,7 +52,10 @@ def _is_requested_transition_applied(before: dict, after: dict, command: Command
     changes = []
     for component_id, old_component in before_components.items():
         new_component = after_components[component_id]
-        if old_component.get('typeId') != new_component.get('typeId'):
+        if (
+            old_component.get('typeId') != new_component.get('typeId')
+            or old_component.get('semanticRole') != new_component.get('semanticRole')
+        ):
             return False
         old_props, new_props = old_component.get('props', {}), new_component.get('props', {})
         if old_props.keys() != new_props.keys():
