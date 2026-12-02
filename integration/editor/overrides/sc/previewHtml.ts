@@ -330,34 +330,42 @@ export async function readInterfaceHtml(
   return html
 }
 
+export async function readInterfaceRevision(modelId: string): Promise<string> {
+  const response = await fetch(
+    `http://localhost:8765/api/ui-revision?interface_id=${encodeURIComponent(modelId)}`,
+    { cache: 'no-store' },
+  )
+  if (!response.ok) throw new Error(`UI revision request failed: ${response.status}`)
+  const state = await response.json() as { version?: unknown }
+  if (typeof state.version !== 'string') throw new Error('UI revision is missing')
+  return state.version
+}
+
 export async function watchInterfaceHtml(
   modelId: string,
   onHtml: (html: string) => void,
   client?: ScClient,
+  initialVersion: string | null = null,
 ): Promise<() => Promise<void>> {
   const sc = client ?? (await connectSc())
   let disposed = false
   let lastHtml: string | null = null
-  let lastModel: string | null = null
+  let lastVersion = initialVersion
   let modelChecking = false
 
-  // Follow the SC model and read each translation's own result. Older KB
-  // images can retain multiple interface HTML relations with no ordering.
+  // The Module C revision changes when adaptation commits. Polling it avoids
+  // the slow full SC-model traversal on every preview refresh.
   const syncModel = async () => {
     if (disposed || modelChecking) return
     modelChecking = true
     try {
-      const response = await fetch(
-        `http://localhost:8765/api/ui-state?interface_id=${encodeURIComponent(modelId)}`,
-        { cache: 'no-store' },
-      )
-      if (!response.ok) throw new Error(`UI state request failed: ${response.status}`)
-      const state = await response.json() as { model: unknown }
-      const model = JSON.stringify(state.model)
-      if (model !== lastModel) {
+      const version = await readInterfaceRevision(modelId)
+      if (lastVersion === null) {
+        lastVersion = version
+      } else if (version !== lastVersion) {
         const html = await translateInterfaceToHtml(modelId, sc)
         if (!disposed) {
-          lastModel = model
+          lastVersion = version
           if (html !== lastHtml) {
             lastHtml = html
             onHtml(html)
@@ -371,7 +379,7 @@ export async function watchInterfaceHtml(
     }
   }
   void syncModel()
-  const modelPoll = setInterval(() => void syncModel(), 2000)
+  const modelPoll = setInterval(() => void syncModel(), 500)
 
   return async () => {
     disposed = true

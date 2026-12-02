@@ -112,6 +112,7 @@ _sc_ok = False
 _sc_c_ok = False
 _sc_trigger_agent: Optional[ScEventTriggerAgent] = None
 _interface_sync_locks: dict[str, asyncio.Lock] = {}
+_interface_revisions: dict[str, int] = {}
 
 
 class BrowserRuntime:
@@ -267,15 +268,16 @@ async def _bootstrap() -> None:
     _module_b.set_version_provider(_module_c.active_version)
 
     async def on_cmd(cmd):
-        # SC remains authoritative if the editor saved the interface after the
-        # event was first recorded. Refresh the adaptation snapshot immediately
-        # before applying a command so a stale command is rejected by version.
-        await _ensure_interface(cmd.interface_id)
+        # on_pkg synchronized the SC model immediately before Module B made
+        # this command. Module C checks the base version while applying it.
         return await _module_c.apply(cmd)
 
     _module_b.set_command_handler(on_cmd)
 
     async def on_app(result: AdaptationResult):
+        if result.success:
+            interface_id = result.interface_id
+            _interface_revisions[interface_id] = _interface_revisions.get(interface_id, 0) + 1
         await _module_a.handle_application_result(result)
 
     _module_c.set_application_handler(on_app)
@@ -291,9 +293,9 @@ async def _bootstrap() -> None:
         # Register/synchronize the SC model before B requests its base version.
         await _ensure_interface(pkg.interface_id)
 
-        # Refresh the active rule set from SC for every package, so edits made
-        # in the knowledge base take effect without restarting adaptation.
-        if USE_SC_B and _sc_ok:
+        # The demo loads SC rules at startup. Re-reading every rule graph on
+        # each click adds avoidable latency; keep live reload opt-in.
+        if USE_SC_B and _sc_ok and os.environ.get("MODULE_B_REFRESH_RULES_ON_EVENT", "1") != "0":
             from module_b import load_rules_from_sc
 
             current_rules = await load_rules_from_sc(
@@ -538,6 +540,17 @@ class Handler(BaseHTTPRequestHandler):
                 _json(self, 404, {"error": "unknown_interface"})
             except Exception as exc:
                 _json(self, 500, {"error": str(exc)})
+            return
+
+        if path == "/api/ui-revision":
+            interface_id = (qs.get("interface_id") or [""])[0]
+            if not interface_id:
+                _json(self, 400, {"error": "interface_id_required"})
+                return
+            if not _ready:
+                _json(self, 503, {"error": "not_ready"})
+                return
+            _json(self, 200, {"version": str(_interface_revisions.get(interface_id, 0))})
             return
 
         if path == "/api/commands":

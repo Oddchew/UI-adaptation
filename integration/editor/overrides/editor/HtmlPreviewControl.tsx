@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   isHtmlTranslatorAvailable,
   openHtmlPreview,
+  readInterfaceRevision,
   showHtmlPreviewError,
   translateInterfaceToHtml,
   watchInterfaceHtml,
@@ -117,6 +118,7 @@ export function HtmlPreviewControl({
     setPreviewBusy(true)
     setStatus('Запускаю HTML-трансляцию из базы знаний…')
     try {
+      const initialVersion = await readInterfaceRevision(modelId)
       const html = await translateInterfaceToHtml(modelId)
       openHtmlPreview(html, target)
       await setActiveInterface(modelId)
@@ -125,7 +127,7 @@ export function HtmlPreviewControl({
         if (currentTarget && !currentTarget.closed) {
           openHtmlPreview(updatedHtml, currentTarget)
         }
-      })
+      }, undefined, initialVersion)
       setStatus('Предпросмотр читает актуальное представление из базы знаний')
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
