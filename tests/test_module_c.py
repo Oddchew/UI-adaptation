@@ -230,6 +230,58 @@ class ModuleCTests(unittest.IsolatedAsyncioTestCase):
         a.dispose()
 
 
+class SemanticRoleCommandTests(unittest.IsolatedAsyncioTestCase):
+    async def test_module_c_resolves_semantic_role_before_applying(self):
+        model = {
+            "id": "ui",
+            "title": "Semantic UI",
+            "components": [
+                {"id": "component_917", "typeId": "window", "semanticRole": "content_region",
+                 "props": {"visible": False}},
+            ],
+            "links": [],
+        }
+        repo = MemoryRepository()
+        repo.register("ui", model)
+        runtime = MemoryRuntime()
+        c = ModuleC(repo, runtime)
+        version, _ = await c.state("ui")
+        cmd = CommandBtoC(
+            "semantic-role-request", "ui", "user", version, "", "visible",
+            False, True, "semantic role test", "R_semantic_role",
+            target_semantic_role="content_region",
+        )
+        result = await c.apply(cmd)
+        self.assertEqual(result.status, "applied")
+        _, state = await c.state("ui")
+        self.assertTrue(component_by_id(state, "component_917")["props"]["visible"])
+
+    async def test_module_c_rejects_ambiguous_semantic_role(self):
+        model = {
+            "id": "ui",
+            "title": "Ambiguous UI",
+            "components": [
+                {"id": "component_1", "typeId": "window", "semanticRole": "content_region",
+                 "props": {"visible": False}},
+                {"id": "component_2", "typeId": "window", "semanticRole": "content_region",
+                 "props": {"visible": False}},
+            ],
+            "links": [],
+        }
+        repo = MemoryRepository()
+        repo.register("ui", model)
+        c = ModuleC(repo, MemoryRuntime())
+        version, _ = await c.state("ui")
+        cmd = CommandBtoC(
+            "ambiguous-semantic-role", "ui", "user", version, "", "visible",
+            False, True, "semantic role test", "R_semantic_role",
+            target_semantic_role="content_region",
+        )
+        result = await c.apply(cmd)
+        self.assertEqual(result.status, "rejected")
+        self.assertEqual(result.failure_reason, "ambiguous_semantic_role")
+
+
 class SemanticRoleModelTests(unittest.TestCase):
     def test_component_is_resolved_by_semantic_role_not_component_id(self):
         model = {
