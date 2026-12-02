@@ -50,6 +50,7 @@ class CommandBtoC:
     source_package_trigger: Optional[str] = None
     created_at: str = ""
     session_id: Optional[str] = None
+    target_semantic_role: Optional[str] = None
 
 
 @dataclass
