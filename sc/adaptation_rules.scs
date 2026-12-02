@@ -381,3 +381,54 @@ rule_R_highlight_repeated_failed_check_action => nrel_action_target_element: [bt
 rule_R_highlight_repeated_failed_check_action => nrel_action_property: [background_color];;
 rule_R_highlight_repeated_failed_check_action => nrel_action_old_value: [#e0e0e0];;
 rule_R_highlight_repeated_failed_check_action => nrel_action_new_value: [#fce8e6];;
+
+// -----------------------------------------------------------------------------
+// 4. УНИВЕРСАЛЬНЫЕ ПРАВИЛА ПОЛЬЗОВАТЕЛЬСКИХ СОБЫТИЙ
+// Цель выбирается по element_id события, а не по ID конкретного интерфейса.
+// -----------------------------------------------------------------------------
+
+rule_R_user_hide_event_target
+<- concept_adaptation_rule;;
+rule_R_user_hide_event_target => nrel_rule_id: [R_user_hide_event_target];;
+rule_R_user_hide_event_target => nrel_rule_description: [Скрыть элемент, для которого получено событие скрытия];;
+rule_R_user_hide_event_target => nrel_rule_priority: [0];;
+rule_R_user_hide_event_target => nrel_rule_enabled: [true];;
+rule_R_user_hide_event_target => nrel_rule_has_trigger: rule_R_user_hide_event_target_trigger;;
+rule_R_user_hide_event_target => nrel_rule_has_action: rule_R_user_hide_event_target_action;;
+
+rule_R_user_hide_event_target_trigger
+<- concept_rule_trigger;;
+rule_R_user_hide_event_target_trigger => nrel_trigger_kind: concept_trigger_kind_event_pattern;;
+rule_R_user_hide_event_target_trigger => nrel_trigger_event_type: concept_hint_hide_event;;
+rule_R_user_hide_event_target_trigger => nrel_trigger_threshold: [1];;
+rule_R_user_hide_event_target_trigger => nrel_trigger_op: concept_compare_op_gte;;
+
+rule_R_user_hide_event_target_action
+<- concept_rule_action;;
+rule_R_user_hide_event_target_action => nrel_action_target_element: [$event_element];;
+rule_R_user_hide_event_target_action => nrel_action_property: [visible];;
+rule_R_user_hide_event_target_action => nrel_action_old_value: [true];;
+rule_R_user_hide_event_target_action => nrel_action_new_value: [false];;
+
+rule_R_user_open_event_target
+<- concept_adaptation_rule;;
+rule_R_user_open_event_target => nrel_rule_id: [R_user_open_event_target];;
+rule_R_user_open_event_target => nrel_rule_description: [Показать элемент, для которого получено событие открытия];;
+rule_R_user_open_event_target => nrel_rule_priority: [0];;
+rule_R_user_open_event_target => nrel_rule_enabled: [true];;
+rule_R_user_open_event_target => nrel_rule_has_trigger: rule_R_user_open_event_target_trigger;;
+rule_R_user_open_event_target => nrel_rule_has_action: rule_R_user_open_event_target_action;;
+
+rule_R_user_open_event_target_trigger
+<- concept_rule_trigger;;
+rule_R_user_open_event_target_trigger => nrel_trigger_kind: concept_trigger_kind_event_pattern;;
+rule_R_user_open_event_target_trigger => nrel_trigger_event_type: concept_block_open_event;;
+rule_R_user_open_event_target_trigger => nrel_trigger_threshold: [1];;
+rule_R_user_open_event_target_trigger => nrel_trigger_op: concept_compare_op_gte;;
+
+rule_R_user_open_event_target_action
+<- concept_rule_action;;
+rule_R_user_open_event_target_action => nrel_action_target_element: [$event_element];;
+rule_R_user_open_event_target_action => nrel_action_property: [visible];;
+rule_R_user_open_event_target_action => nrel_action_old_value: [false];;
+rule_R_user_open_event_target_action => nrel_action_new_value: [true];;
