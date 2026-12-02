@@ -513,6 +513,33 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
 
+        if path == "/api/ui-state":
+            interface_id = (qs.get("interface_id") or [""])[0]
+            if not interface_id:
+                _json(self, 400, {"error": "interface_id_required"})
+                return
+            if not _ready or _module_c is None:
+                _json(self, 503, {"error": "not_ready"})
+                return
+
+            async def read_ui_state():
+                # Read the authoritative SC snapshot, not an old session copy.
+                adapter = getattr(_runtime, "model_adapter", None) if USE_SC_C else None
+                if adapter is not None:
+                    return {"source": "sc", "model": await adapter.read_model(interface_id)}
+                state = await _module_c.state(interface_id)
+                if state is None:
+                    raise KeyError(interface_id)
+                return {"source": "repository", "version": state[0], "model": state[1]}
+
+            try:
+                _json(self, 200, _run(read_ui_state()))
+            except KeyError:
+                _json(self, 404, {"error": "unknown_interface"})
+            except Exception as exc:
+                _json(self, 500, {"error": str(exc)})
+            return
+
         if path == "/api/commands":
             user_id = (qs.get("user_id") or ["demo"])[0]
             session_id = (qs.get("session_id") or ["default"])[0]
