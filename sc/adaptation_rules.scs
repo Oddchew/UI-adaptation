@@ -228,11 +228,10 @@ concept_event_processing_status_recorded
 rule_R_hint_after_2_errors
 <- concept_adaptation_rule;;
 rule_R_hint_after_2_errors => nrel_rule_id: [R_hint_after_2_errors];;
-rule_R_hint_after_2_errors => nrel_rule_description: [Показать панель подсказок после повторных ошибок];;
+rule_R_hint_after_2_errors => nrel_rule_description: [Показать семантическую область помощи после повторных ошибок];;
 rule_R_hint_after_2_errors => nrel_rule_priority: [1];;
 rule_R_hint_after_2_errors => nrel_rule_enabled: [true];;
 rule_R_hint_after_2_errors => nrel_rule_respect_hint_hidden: [true];;
-rule_R_hint_after_2_errors => nrel_rule_constraint: [не изменять code_editor.content];;
 rule_R_hint_after_2_errors => nrel_rule_constraint: [не изменять этап задания];;
 
 rule_R_hint_after_2_errors_trigger
@@ -245,7 +244,7 @@ rule_R_hint_after_2_errors_trigger => nrel_trigger_op: concept_compare_op_gte;;
 rule_R_hint_after_2_errors_action
 <- concept_rule_action;;
 rule_R_hint_after_2_errors => nrel_rule_has_action: rule_R_hint_after_2_errors_action;;
-rule_R_hint_after_2_errors_action => nrel_action_target_element: [hints_panel];;
+rule_R_hint_after_2_errors_action => nrel_action_target_element: [$semantic_role:assistance_region];;
 rule_R_hint_after_2_errors_action => nrel_action_property: [visible];;
 rule_R_hint_after_2_errors_action => nrel_action_old_value: [false];;
 rule_R_hint_after_2_errors_action => nrel_action_new_value: [true];;
@@ -269,7 +268,7 @@ rule_R_hint_on_error_rate_trigger => nrel_trigger_op: concept_compare_op_gte;;
 rule_R_hint_on_error_rate_action
 <- concept_rule_action;;
 rule_R_hint_on_error_rate => nrel_rule_has_action: rule_R_hint_on_error_rate_action;;
-rule_R_hint_on_error_rate_action => nrel_action_target_element: [hints_panel];;
+rule_R_hint_on_error_rate_action => nrel_action_target_element: [$semantic_role:assistance_region];;
 rule_R_hint_on_error_rate_action => nrel_action_property: [visible];;
 rule_R_hint_on_error_rate_action => nrel_action_old_value: [false];;
 rule_R_hint_on_error_rate_action => nrel_action_new_value: [true];;
@@ -292,7 +291,7 @@ rule_R_enlarge_font_on_help_trigger => nrel_trigger_op: concept_compare_op_gte;;
 rule_R_enlarge_font_on_help_action
 <- concept_rule_action;;
 rule_R_enlarge_font_on_help => nrel_rule_has_action: rule_R_enlarge_font_on_help_action;;
-rule_R_enlarge_font_on_help_action => nrel_action_target_element: [main_content];;
+rule_R_enlarge_font_on_help_action => nrel_action_target_element: [$semantic_role:content_region];;
 rule_R_enlarge_font_on_help_action => nrel_action_property: [font_size];;
 rule_R_enlarge_font_on_help_action => nrel_action_old_value: [14];;
 rule_R_enlarge_font_on_help_action => nrel_action_new_value: [16];;
@@ -316,7 +315,7 @@ rule_R_collapse_history_on_help_without_check_trigger => nrel_trigger_require_no
 rule_R_collapse_history_on_help_without_check_action
 <- concept_rule_action;;
 rule_R_collapse_history_on_help_without_check => nrel_rule_has_action: rule_R_collapse_history_on_help_without_check_action;;
-rule_R_collapse_history_on_help_without_check_action => nrel_action_target_element: [history_content];;
+rule_R_collapse_history_on_help_without_check_action => nrel_action_target_element: [$semantic_role:history_region];;
 rule_R_collapse_history_on_help_without_check_action => nrel_action_property: [visible];;
 rule_R_collapse_history_on_help_without_check_action => nrel_action_old_value: [true];;
 rule_R_collapse_history_on_help_without_check_action => nrel_action_new_value: [false];;
@@ -327,7 +326,7 @@ rule_R_highlight_repeated_failed_check
 rule_R_highlight_repeated_failed_check => nrel_rule_id: [R_highlight_repeated_failed_check];;
 rule_R_highlight_repeated_failed_check => nrel_rule_description: [Подсветить кнопку после двух подряд неуспешных проверок];;
 rule_R_highlight_repeated_failed_check => nrel_rule_priority: [1];;
-rule_R_highlight_repeated_failed_check => nrel_rule_enabled: [true];;
+rule_R_highlight_repeated_failed_check => nrel_rule_enabled: [false];;
 
 rule_R_highlight_repeated_failed_check_trigger
 <- concept_rule_trigger;;

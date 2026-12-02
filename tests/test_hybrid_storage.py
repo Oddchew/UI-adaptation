@@ -1,6 +1,4 @@
 import unittest
-from datetime import datetime, timezone
-
 from module_a.storage.hybrid import HybridStorage
 from module_a.types import EventType, InteractionEvent, UserModel
 

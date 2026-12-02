@@ -353,6 +353,7 @@ async function pollRuntime() {
 }
 
 async function refresh() {
+  if (!INTERFACE) throw new Error('interface_id_required');
   const [health, userModel, state] = await Promise.all([
     api('/api/health'),
     api('/api/model/' + encodeURIComponent(USER)),

@@ -305,6 +305,9 @@ class SemanticRoleCommandTests(unittest.IsolatedAsyncioTestCase):
         )
         result = await c.apply(cmd)
         self.assertEqual(result.status, "applied")
+        self.assertEqual(cmd.target_element_id, "")
+        retry = await c.apply(cmd)
+        self.assertEqual(retry.status, "applied")
         _, state = await c.state("ui")
         self.assertTrue(component_by_id(state, "component_917")["props"]["visible"])
 

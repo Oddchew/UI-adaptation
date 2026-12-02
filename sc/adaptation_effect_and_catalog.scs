@@ -129,6 +129,9 @@ ui_role_navigation => nrel_ui_id: [navigation];;
 ui_role_assistance_region <- concept_ui_semantic_role;;
 ui_role_assistance_region => nrel_ui_id: [assistance_region];;
 
+ui_role_history_region <- concept_ui_semantic_role;;
+ui_role_history_region => nrel_ui_id: [history_region];;
+
 // action_id допустим только у button, select, menu_item
 concept_ui_action_component
 => nrel_main_idtf:
