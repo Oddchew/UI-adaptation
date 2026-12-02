@@ -19,6 +19,7 @@ from module_b.models import CommandBtoC
 from .model import (
     AdaptationPolicy,
     component_by_id,
+    component_by_semantic_role,
     model_fingerprint,
     normalize_model,
     tutor_model,
@@ -60,8 +61,18 @@ def _is_requested_transition_applied(before: dict, after: dict, command: Command
             old_value, new_value = old_props[property_id], new_props[property_id]
             if old_value != new_value or type(old_value) is not type(new_value):
                 changes.append((component_id, property_id, old_value, new_value))
+    target_element_id = command.target_element_id
+    if command.target_semantic_role is not None:
+        try:
+            before_target = component_by_semantic_role(before, command.target_semantic_role)
+            after_target = component_by_semantic_role(after, command.target_semantic_role)
+        except ValueError:
+            return False
+        if before_target is None or after_target is None or before_target.get('id') != after_target.get('id'):
+            return False
+        target_element_id = after_target['id']
     return changes == [(
-        command.target_element_id,
+        target_element_id,
         command.property,
         command.old_value,
         command.new_value,
@@ -592,7 +603,6 @@ class ModuleC:
                                         failure = 'sc_graph_reconciliation_failed'
 
                     if not failure and command.target_semantic_role is not None:
-                        from .model import component_by_semantic_role
                         source_model = live_model if callable(read_live_model) else current[1]
                         try:
                             resolved = component_by_semantic_role(
