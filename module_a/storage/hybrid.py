@@ -62,7 +62,7 @@ class HybridStorage(IStorage):
         return False
 
     def is_sc_ready(self) -> bool:
-        return self._sc_ready
+        return self._sc_ready and self._sc.is_connected()
 
     @property
     def sc_storage(self) -> Optional[ScMemoryStorage]:
@@ -72,55 +72,63 @@ class HybridStorage(IStorage):
     # ------------------------------------------------------------------ UserModel
     async def get_user_model(self, user_id: str) -> Optional[UserModel]:
         local = await self._memory.get_user_model(user_id)
-        if local:
-            return local
         if self._sc_ready:
             remote = await self._sc.get_user_model(user_id)
-            if remote:
+            if remote is not None:
                 await self._memory.save_user_model(remote)
                 return remote
-        return None
+        return local
 
     async def save_user_model(self, model: UserModel) -> None:
-        await self._memory.save_user_model(model)
         if self._sc_ready:
             await self._sc.save_user_model(model)
+        await self._memory.save_user_model(model)
 
     # ------------------------------------------------------------------ events
     async def append_event(self, event: InteractionEvent) -> None:
-        await self._memory.append_event(event)
         if self._sc_ready:
             await self._sc.append_event(event)
+        await self._memory.append_event(event)
 
     async def get_events(self, user_id: str, **kwargs):
         local = await self._memory.get_events(user_id, **kwargs)
-        if local:
+        if not self._sc_ready:
             return local
-        if self._sc_ready:
-            return await self._sc.get_events(user_id, **kwargs)
-        return local
+        remote = await self._sc.get_events(user_id, **kwargs)
+        merged = {event.id: event for event in local}
+        merged.update({event.id: event for event in remote})
+        events = sorted(merged.values(), key=lambda event: event.timestamp)
+        limit = kwargs.get("limit")
+        if limit is not None:
+            events = events[-limit:] if limit > 0 else []
+        return events
 
     async def save_adaptation_result(self, result: AdaptationResult) -> None:
-        await self._memory.save_adaptation_result(result)
         if self._sc_ready:
             await self._sc.save_adaptation_result(result)
+        await self._memory.save_adaptation_result(result)
 
     async def get_adaptation_history(self, user_id: str, limit: int = 50):
         local = await self._memory.get_adaptation_history(user_id, limit)
-        if local:
+        if not self._sc_ready:
             return local
-        if self._sc_ready:
-            return await self._sc.get_adaptation_history(user_id, limit)
-        return local
+        remote = await self._sc.get_adaptation_history(user_id, limit)
+        merged = {item.request_id: item for item in local}
+        merged.update({item.request_id: item for item in remote})
+        history = sorted(
+            merged.values(),
+            key=lambda item: item.applied_at or "",
+        )
+        return history[-limit:] if limit > 0 else []
 
     # ------------------------------------------------------------------ trigger queue (SC-first)
     async def enqueue_trigger_event(self, event: InteractionEvent) -> None:
         """Запись события в БЗ + постановка в очередь триггер-агента."""
-        # Кэш в памяти всегда
-        await self._memory.append_event(event)
         if self._sc_ready:
             await self._sc.enqueue_trigger_event(event)
+            await self._memory.append_event(event)
             return
+        await self._memory.append_event(event)
         # Fallback: локальная очередь
         if not any(e.id == event.id and e.user_id == event.user_id for e in self._local_queue):
             self._local_queue.append(event)

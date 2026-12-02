@@ -19,6 +19,7 @@ from module_b.models import CommandBtoC
 from .model import (
     AdaptationPolicy,
     component_by_id,
+    component_by_semantic_role,
     model_fingerprint,
     normalize_model,
     tutor_model,
@@ -51,7 +52,10 @@ def _is_requested_transition_applied(before: dict, after: dict, command: Command
     changes = []
     for component_id, old_component in before_components.items():
         new_component = after_components[component_id]
-        if old_component.get('typeId') != new_component.get('typeId'):
+        if (
+            old_component.get('typeId') != new_component.get('typeId')
+            or old_component.get('semanticRole') != new_component.get('semanticRole')
+        ):
             return False
         old_props, new_props = old_component.get('props', {}), new_component.get('props', {})
         if old_props.keys() != new_props.keys():
@@ -60,8 +64,18 @@ def _is_requested_transition_applied(before: dict, after: dict, command: Command
             old_value, new_value = old_props[property_id], new_props[property_id]
             if old_value != new_value or type(old_value) is not type(new_value):
                 changes.append((component_id, property_id, old_value, new_value))
+    target_element_id = command.target_element_id
+    if command.target_semantic_role is not None:
+        try:
+            before_target = component_by_semantic_role(before, command.target_semantic_role)
+            after_target = component_by_semantic_role(after, command.target_semantic_role)
+        except ValueError:
+            return False
+        if before_target is None or after_target is None or before_target.get('id') != after_target.get('id'):
+            return False
+        target_element_id = after_target['id']
     return changes == [(
-        command.target_element_id,
+        target_element_id,
         command.property,
         command.old_value,
         command.new_value,
@@ -329,7 +343,9 @@ class ModuleC:
         sc_writer: Any = None,
     ) -> None:
         self.repository, self.runtime, self.timeout = repository, runtime, timeout
-        self.policy = policy or AdaptationPolicy()
+        # An omitted policy is derived from each live interface catalog at apply time.
+        # An explicitly supplied policy remains a strict caller-controlled allow-list.
+        self.policy = policy
         # Optional dual-write mirror into SC (ExclusiveScWriter / NullScWriter).
         # When runtime is already ScModelRuntime, leave sc_writer=None to avoid double write.
         self.sc_writer = sc_writer
@@ -509,13 +525,26 @@ class ModuleC:
         async with self._requests_lock:
             key = await self._context_key(command.interface_id, command.user_id, command.session_id)
             async with self._locks.setdefault(key, asyncio.Lock()):
+                incoming_signature = asdict(command)
+                command = copy.copy(command)
                 previous = await self.repository.result(command.request_id)
                 if previous:
-                    if previous['command'] != asdict(command):
+                    if previous['command'] != incoming_signature:
                         current_context = await self.repository.current(key)
                         active = current_context[0] if current_context else None
                         return UIResponse(command.request_id, 'rejected', active, 0, 'request_id_conflict')
                     if not previous.get('delivered'):
+                        if command.target_semantic_role is not None:
+                            current_context = await self.repository.current(key)
+                            if current_context:
+                                try:
+                                    resolved = component_by_semantic_role(
+                                        current_context[1], command.target_semantic_role
+                                    )
+                                except ValueError:
+                                    resolved = None
+                                if resolved is not None:
+                                    command.target_element_id = resolved['id']
                         await self._notify(command, UIResponse(**previous['response']), previous.get('version_before'))
                     return UIResponse(**previous['response'])
                 current = await self.repository.current(key)
@@ -524,8 +553,14 @@ class ModuleC:
                 failure = None
                 response_status = 'rejected'
                 required = (command.request_id, command.interface_id, command.user_id, command.base_version_id,
-                            command.target_element_id, command.property, command.rule_id, command.reason)
+                            command.property, command.rule_id, command.reason)
                 if any(not isinstance(v, str) or not v.strip() for v in required): failure = 'missing_required_field'
+                elif command.target_semantic_role is None and (
+                    not isinstance(command.target_element_id, str) or not command.target_element_id.strip()
+                ): failure = 'missing_required_field'
+                elif command.target_semantic_role is not None and (
+                    not isinstance(command.target_semantic_role, str) or not command.target_semantic_role.strip()
+                ): failure = 'missing_required_field'
                 elif not current: failure = 'unknown_interface'
                 elif await self.repository.blocked(key): failure = 'recovery_required'
                 else:
@@ -582,6 +617,19 @@ class ModuleC:
                                         response_status = 'failed'
                                         failure = 'sc_graph_reconciliation_failed'
 
+                    if not failure and command.target_semantic_role is not None:
+                        source_model = live_model if callable(read_live_model) else current[1]
+                        try:
+                            resolved = component_by_semantic_role(
+                                source_model, command.target_semantic_role
+                            )
+                        except ValueError:
+                            failure = 'ambiguous_semantic_role'
+                        else:
+                            if resolved is None:
+                                failure = 'unknown_semantic_role'
+                            else:
+                                command.target_element_id = resolved['id']
                     if not failure and before != command.base_version_id:
                         failure = 'stale_base_version'
                     if not failure:
@@ -590,7 +638,10 @@ class ModuleC:
                         if component is None:
                             failure = 'unknown_target'
                         else:
-                            failure = self.policy.validate(
+                            policy = self.policy or AdaptationPolicy.from_catalog(
+                                [item["id"] for item in model["components"]]
+                            )
+                            failure = policy.validate(
                                 component, command.property, command.new_value
                             )
                             if not failure and _violates_declared_constraint(command):
@@ -612,7 +663,7 @@ class ModuleC:
                     component_by_id(candidate, command.target_element_id)['props'][command.property] = command.new_value
                     sc_write_applied = False
                     try:
-                        await self.repository.prepare(command.request_id, key, {'command': asdict(command), 'version_before': before})
+                        await self.repository.prepare(command.request_id, key, {'command': incoming_signature, 'version_before': before})
                         # Optional SC dual-write before screen activation (skipped when
                         # runtime is already ScModelRuntime which writes via ExclusiveScWriter).
                         if self.sc_writer is not None:
@@ -653,7 +704,7 @@ class ModuleC:
                             await self.repository.record(
                                 command.request_id,
                                 {
-                                    'command': asdict(command),
+                                    'command': incoming_signature,
                                     'version_before': before,
                                     'response': asdict(response),
                                     'time': now(),
@@ -663,7 +714,7 @@ class ModuleC:
                             return response
                         response.status = 'applied'
                         response.duration_ms = int((time.monotonic() - started) * 1000)
-                        entry = {'command': asdict(command), 'version_before': before, 'response': asdict(response), 'time': now()}
+                        entry = {'command': incoming_signature, 'version_before': before, 'response': asdict(response), 'time': now()}
                         response.active_version_after = await asyncio.wait_for(self.repository.commit(key, before, candidate, entry), max(0.001, self.timeout - (time.monotonic() - started)))
                     except Exception as exc:
                         if getattr(exc, 'no_mutation', False) and not sc_write_applied:
@@ -700,7 +751,7 @@ class ModuleC:
                             await self.repository.record(
                                 command.request_id,
                                 {
-                                    'command': asdict(command),
+                                    'command': incoming_signature,
                                     'version_before': before,
                                     'response': asdict(response),
                                     'time': now(),
@@ -744,7 +795,7 @@ class ModuleC:
                             await self.repository.set_blocked(key, True)
                 response.duration_ms = int((time.monotonic() - started) * 1000)
                 if response.status != 'applied':
-                    await self.repository.record(command.request_id, {'command': asdict(command), 'version_before': before, 'response': asdict(response), 'time': now()})
+                    await self.repository.record(command.request_id, {'command': incoming_signature, 'version_before': before, 'response': asdict(response), 'time': now()})
                 await self._notify(command, response, before)
                 return response
 

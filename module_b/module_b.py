@@ -135,7 +135,7 @@ class ModuleB:
                     getattr(out, 'status', None) == 'applied'
                     or getattr(out, 'success', False)
                     or getattr(out, 'failure_reason', None) == 'no_change_required'
-                ):
+                ) and not any(rule.id == result.command.rule_id and rule.repeatable for rule in self._rules):
                     session = (pkg.interaction_events[-1].session_id or 'default') if pkg.interaction_events else 'default'
                     self._applied.add(self._key(pkg.user_id, result.command.rule_id, session, pkg.interface_id))
             return result.command
@@ -169,20 +169,6 @@ class ModuleB:
             version = await version
         if not version:
             return DecisionResult(status=DecisionStatus.REJECTED, reject_reason=RejectReason.INSUFFICIENT_DATA, reject_message='активная версия интерфейса недоступна')
-        # Backward-compatible controls for the original Python Lab demo only.
-        if pkg.interface_id == 'python_tutor_model' and last and last.event_type.value == 'hint_hide':
-            return DecisionResult(status=DecisionStatus.COMMAND, command=CommandBtoC(
-                request_id=f'req_{uuid.uuid4().hex}', interface_id=pkg.interface_id,
-                user_id=pkg.user_id, base_version_id=version, target_element_id='hints_panel',
-                property='visible', old_value=True, new_value=False, reason='пользователь скрыл подсказку',
-                rule_id='user_hide_hint', source_event_ids=[last.id], created_at=_now_iso(), session_id=session_id))
-        if pkg.interface_id == 'python_tutor_model' and last and last.event_type.value == 'block_open' and last.element_id == 'history_content':
-            return DecisionResult(status=DecisionStatus.COMMAND, command=CommandBtoC(
-                request_id=f'req_{uuid.uuid4().hex}', interface_id=pkg.interface_id,
-                user_id=pkg.user_id, base_version_id=version, target_element_id='history_content',
-                property='visible', old_value=False, new_value=True, reason='пользователь развернул историю',
-                rule_id='user_open_history', source_event_ids=[last.id], created_at=_now_iso(), session_id=session_id))
-
         import copy
         scoped = copy.copy(pkg)
         if last:
@@ -224,7 +210,8 @@ class ModuleB:
             )
         if cfg.ANTI_FLICKER:
             session = (last.session_id or 'default') if last else 'default'
-            matches = [m for m in matches if self._key(pkg.user_id, m.rule_id, session, pkg.interface_id) not in self._applied]
+            repeatable_ids = {rule.id for rule in self._rules if rule.repeatable}
+            matches = [m for m in matches if m.rule_id in repeatable_ids or self._key(pkg.user_id, m.rule_id, session, pkg.interface_id) not in self._applied]
         if not matches:
             return DecisionResult(
                 status=DecisionStatus.REJECTED,
@@ -248,6 +235,7 @@ class ModuleB:
             user_id=pkg.user_id,
             base_version_id=version,
             target_element_id=chosen.target_element_id,
+            target_semantic_role=chosen.target_semantic_role,
             property=chosen.property,
             old_value=chosen.old_value,
             new_value=chosen.new_value,

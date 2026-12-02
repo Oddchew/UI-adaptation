@@ -384,7 +384,7 @@ public:
     });
   }, true);
 })();
-</script>)UIEVENT");
+</script>)UIEVENT";
   }
 
   static inline std::string GetFullHTML(std::string const & bodyContent)

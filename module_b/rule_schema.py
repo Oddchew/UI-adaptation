@@ -91,6 +91,7 @@ class AdaptationRule:
     action: RuleAction
     priority: int = 100  # меньше = важнее (минимальное вмешательство)
     enabled: bool = True
+    repeatable: bool = False
     description: str = ""
     # не применять, если пользователь скрыл подсказки (для hint-правил)
     respect_hint_hidden: bool = False
@@ -144,6 +145,7 @@ class AdaptationRule:
             ),
             priority=int(data.get("priority", 100)),
             enabled=bool(data.get("enabled", True)),
+            repeatable=bool(data.get("repeatable", False)),
             description=str(data.get("description", "")),
             respect_hint_hidden=bool(data.get("respect_hint_hidden", False)),
             constraints=list(data.get("constraints") or []),
@@ -154,13 +156,45 @@ class AdaptationRule:
 
 DEFAULT_RULES: list[AdaptationRule] = [
     AdaptationRule(
+        id="R_user_hide_event_target",
+        description="Скрыть элемент, для которого получено событие скрытия",
+        priority=0,
+        trigger=RuleTrigger(
+            kind=TriggerKind.EVENT_PATTERN,
+            event_type="hint_hide",
+            threshold=1,
+        ),
+        action=RuleAction(
+            target_element_id="$event_element",
+            property="visible",
+            old_value=True,
+            new_value=False,
+        ),
+    ),
+    AdaptationRule(
+        id="R_user_open_event_target",
+        description="Показать элемент, для которого получено событие открытия",
+        priority=0,
+        trigger=RuleTrigger(
+            kind=TriggerKind.EVENT_PATTERN,
+            event_type="block_open",
+            threshold=1,
+        ),
+        action=RuleAction(
+            target_element_id="$event_element",
+            property="visible",
+            old_value=False,
+            new_value=True,
+        ),
+    ),
+    AdaptationRule(
         id="R_hint_after_2_errors",
         description="Показать панель подсказок после повторных ошибок",
         priority=1,
         respect_hint_hidden=True,
         trigger=RuleTrigger(kind=TriggerKind.ERROR_COUNT, threshold=2, op=CompareOp.GTE),
         action=RuleAction(
-            target_element_id="hints_panel",
+            target_element_id="$semantic_role:assistance_region",
             property="visible",
             old_value=False,
             new_value=True,
@@ -178,7 +212,7 @@ DEFAULT_RULES: list[AdaptationRule] = [
         respect_hint_hidden=True,
         trigger=RuleTrigger(kind=TriggerKind.ERROR_RATE, threshold=0.25, op=CompareOp.GTE),
         action=RuleAction(
-            target_element_id="hints_panel",
+            target_element_id="$semantic_role:assistance_region",
             property="visible",
             old_value=False,
             new_value=True,
@@ -191,7 +225,7 @@ DEFAULT_RULES: list[AdaptationRule] = [
         priority=2,
         trigger=RuleTrigger(kind=TriggerKind.HELP_COUNT, threshold=3, op=CompareOp.GTE),
         action=RuleAction(
-            target_element_id="main_content",
+            target_element_id="$semantic_role:content_region",
             property="font_size",
             old_value=14,
             new_value=16,
@@ -208,7 +242,7 @@ DEFAULT_RULES: list[AdaptationRule] = [
             require_no_success=True,
         ),
         action=RuleAction(
-            target_element_id="history_content",
+            target_element_id="$semantic_role:history_region",
             property="visible",
             old_value=True,
             new_value=False,

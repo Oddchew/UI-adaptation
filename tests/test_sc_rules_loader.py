@@ -68,6 +68,19 @@ def test_rule_from_sc_payload_concept_names():
     assert rule.priority == 3
 
 
+def test_repeatable_rule_from_sc_payload():
+    rule = rule_dict_from_sc_payload({
+        "id": "R_demo_login_guest_reset",
+        "repeatable": "true",
+        "trigger": {"kind": "event_pattern", "op": "gte",
+                    "action_id": "auth_guest"},
+        "action": {"target_element_id": "$semantic_role:primary_action",
+                   "property": "background_color", "old_value": "#16a34a",
+                   "new_value": "#2f6fed"},
+    })
+    assert rule is not None and rule.repeatable is True
+
+
 def test_rule_from_sc_payload_rejects_incomplete():
     assert rule_dict_from_sc_payload({"id": "x"}) is None
     assert rule_dict_from_sc_payload({"trigger": {}, "action": {}}) is None

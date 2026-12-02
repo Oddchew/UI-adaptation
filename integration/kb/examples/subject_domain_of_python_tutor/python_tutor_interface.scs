@@ -11,6 +11,7 @@ python_education_interface <- concept_ui_name;
 // Корневой контейнер страницы
 wnd_root <- concept_ui_window;;
 wnd_root => nrel_ui_id: [wnd_root];;
+wnd_root => nrel_ui_semantic_role: ui_role_content_region;;
 wnd_root_name <- concept_ui_name; => nrel_ui_value: [Страница упражнения]; -> wnd_root;;
 wnd_root_x <- concept_ui_x; => nrel_ui_value: [0]; -> wnd_root;;
 wnd_root_y <- concept_ui_y; => nrel_ui_value: [0]; -> wnd_root;;
@@ -329,6 +330,7 @@ list_results_max_height <- concept_ui_max_height; => nrel_ui_value: [112]; -> li
 
 wnd_dialog <- concept_ui_window;;
 wnd_dialog => nrel_ui_id: [wnd_dialog];;
+wnd_dialog => nrel_ui_semantic_role: ui_role_assistance_region;;
 wnd_dialog_name <- concept_ui_name; => nrel_ui_value: [Окно диалога]; -> wnd_dialog;;
 wnd_dialog_x <- concept_ui_x; => nrel_ui_value: [608]; -> wnd_dialog;;
 wnd_dialog_y <- concept_ui_y; => nrel_ui_value: [64]; -> wnd_dialog;;
@@ -487,6 +489,7 @@ btn_ask_max_height <- concept_ui_max_height; => nrel_ui_value: [36]; -> btn_ask;
 // История попыток
 wnd_history <- concept_ui_window;;
 wnd_history => nrel_ui_id: [wnd_history];;
+wnd_history => nrel_ui_semantic_role: ui_role_history_region;;
 wnd_history_name <- concept_ui_name; => nrel_ui_value: [Окно истории]; -> wnd_history;;
 wnd_history_x <- concept_ui_x; => nrel_ui_value: [608]; -> wnd_history;;
 wnd_history_y <- concept_ui_y; => nrel_ui_value: [552]; -> wnd_history;;

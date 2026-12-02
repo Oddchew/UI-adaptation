@@ -125,15 +125,32 @@ foreach ($relativeSource in @(
     'non_subject_domain_concepts',
     'subject_domain_of_fixed_search_strategy_templates',
     'subject_domain_of_scp_language',
-    'ui_editor_model',
     'ui_menu'
 )) {
     Copy-TreeContents (Join-Path $knowledgeBase $relativeSource) (Join-Path $demoSources $relativeSource)
 }
+$editorModelTarget = Join-Path $demoSources 'ui_editor_model'
+$editorModelUpstream = Join-Path $knowledgeBase 'ui_editor_model'
+$editorModelOverlay = Join-Path $repoRoot 'integration\kb\overlay\ui_editor_model'
+New-Item -ItemType Directory -Path $editorModelTarget -Force | Out-Null
+if (Test-Path -LiteralPath $editorModelUpstream -PathType Container) {
+    Copy-TreeContents $editorModelUpstream $editorModelTarget
+}
+if (Test-Path -LiteralPath $editorModelOverlay -PathType Container) {
+    Copy-TreeContents $editorModelOverlay $editorModelTarget
+} else {
+    $editorModelFallback = Join-Path $upstreamRoot 'ostis-ui-editor\docs\abstract_ui_model.scs'
+    if (-not (Test-Path -LiteralPath $editorModelFallback -PathType Leaf)) {
+        throw "Required UI model sources are missing under $editorModelOverlay"
+    }
+    Copy-Item -LiteralPath $editorModelFallback -Destination (Join-Path $editorModelTarget 'abstract_ui_model.scs') -Force
+}
 Copy-TreeContents (Join-Path $repoRoot 'sc') (Join-Path $demoSources 'ui_adaptation')
 Copy-TreeContents (Join-Path $repoRoot 'integration\kb\examples\subject_domain_of_python_tutor') (Join-Path $demoSources 'examples\subject_domain_of_python_tutor')
-Copy-Item -LiteralPath (Join-Path $repoRoot 'integration\kb\overlay\ui_editor_model\abstract_ui_model.scs') -Destination (Join-Path $demoSources 'ui_editor_model\abstract_ui_model.scs') -Force
-Copy-Item -LiteralPath (Join-Path $repoRoot 'integration\kb\overlay\ui_editor_model\editor_accessibility.scs') -Destination (Join-Path $demoSources 'ui_editor_model\editor_accessibility.scs') -Force
+$loginExample = Join-Path $repoRoot 'integration\kb\examples\editor_login_interface.scs'
+if (Test-Path -LiteralPath $loginExample -PathType Leaf) {
+    Copy-Item -LiteralPath $loginExample -Destination (Join-Path $demoSources 'examples\editor_login_interface.scs') -Force
+}
 
 $editorPath = Join-Path $upstreamRoot 'ostis-ui-editor'
 & (Join-Path $repoRoot 'scripts\apply_editor_overlay.ps1') -EditorRepository $editorPath

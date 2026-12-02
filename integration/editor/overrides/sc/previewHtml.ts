@@ -245,7 +245,7 @@ async function initiateTranslateAction(
   client: ScClient,
   iface: ScAddr,
   kn: PreviewKeynodes,
-): Promise<void> {
+): Promise<ScAddr> {
   const build = new ScConstruction()
   build.generateNode(ScType.ConstNode, 'action')
   build.generateConnector(ScType.ConstPermPosArc, kn.action, 'action')
@@ -276,6 +276,33 @@ async function initiateTranslateAction(
   if (outcome === 'error') {
     throw new Error('error.translateAgentError')
   }
+  return action
+}
+
+async function readActionHtml(client: ScClient, action: ScAddr): Promise<string> {
+  const nrelResult = await requireKeynode(client, 'nrel_result')
+  const resultTemplate = new ScTemplate()
+  resultTemplate.quintuple(
+    action,
+    ScType.VarCommonArc,
+    [ScType.VarNode, '_result'],
+    ScType.VarPermPosArc,
+    nrelResult,
+  )
+  const results = await client.searchByTemplate(resultTemplate)
+  for (const result of results) {
+    const linkTemplate = new ScTemplate()
+    linkTemplate.triple(
+      result.get('_result'),
+      ScType.VarPermPosArc,
+      [ScType.VarNodeLink, '_html'],
+    )
+    for (const row of await client.searchByTemplate(linkTemplate)) {
+      const html = await readLinkString(client, row.get('_html'))
+      if (html.trim()) return html
+    }
+  }
+  throw new Error('error.htmlMissing')
 }
 
 export async function translateInterfaceToHtml(
@@ -285,13 +312,8 @@ export async function translateInterfaceToHtml(
   const sc = client ?? (await connectSc())
   const kn = await resolvePreviewKeynodes(sc)
   const iface = await resolveInterfaceNode(sc, modelId)
-  await initiateTranslateAction(sc, iface, kn)
-
-  const html = await readHtmlFromInterface(sc, iface, kn.nrelHtml)
-  if (!html) {
-    throw new Error('error.htmlMissing')
-  }
-  return html
+  const action = await initiateTranslateAction(sc, iface, kn)
+  return readActionHtml(sc, action)
 }
 
 export async function readInterfaceHtml(
@@ -308,70 +330,60 @@ export async function readInterfaceHtml(
   return html
 }
 
+export async function readInterfaceRevision(modelId: string): Promise<string> {
+  const response = await fetch(
+    `http://localhost:8765/api/ui-revision?interface_id=${encodeURIComponent(modelId)}`,
+    { cache: 'no-store' },
+  )
+  if (!response.ok) throw new Error(`UI revision request failed: ${response.status}`)
+  const state = await response.json() as { version?: unknown }
+  if (typeof state.version !== 'string') throw new Error('UI revision is missing')
+  return state.version
+}
+
 export async function watchInterfaceHtml(
   modelId: string,
   onHtml: (html: string) => void,
   client?: ScClient,
+  initialVersion: string | null = null,
 ): Promise<() => Promise<void>> {
   const sc = client ?? (await connectSc())
-  const iface = await resolveInterfaceNode(sc, modelId)
   let disposed = false
-  let refreshing = false
-  let refreshAgain = false
-  let timer: ReturnType<typeof setTimeout> | null = null
+  let lastHtml: string | null = null
+  let lastVersion = initialVersion
+  let modelChecking = false
 
-  const refresh = async () => {
-    if (disposed || refreshing) {
-      refreshAgain = true
-      return
-    }
-    refreshing = true
+  // The Module C revision changes when adaptation commits. Polling it avoids
+  // the slow full SC-model traversal on every preview refresh.
+  const syncModel = async () => {
+    if (disposed || modelChecking) return
+    modelChecking = true
     try {
-      const html = await readInterfaceHtml(modelId, sc)
-      if (!disposed) {
-        onHtml(html)
+      const version = await readInterfaceRevision(modelId)
+      if (lastVersion === null) {
+        lastVersion = version
+      } else if (version !== lastVersion) {
+        const html = await translateInterfaceToHtml(modelId, sc)
+        if (!disposed) {
+          lastVersion = version
+          if (html !== lastHtml) {
+            lastHtml = html
+            onHtml(html)
+          }
+        }
       }
     } catch (err) {
-      console.error('Failed to refresh HTML preview', err)
+      console.error('Failed to synchronize HTML preview with UI model', err)
     } finally {
-      refreshing = false
-      if (refreshAgain && !disposed) {
-        refreshAgain = false
-        await refresh()
-      }
+      modelChecking = false
     }
   }
-
-  const [subscription] = await sc.createElementaryEventSubscriptions([
-    new ScEventSubscriptionParams(
-      iface,
-      ScEventType.AfterGenerateOutgoingArc,
-      () => {
-        if (disposed) {
-          return
-        }
-        if (timer) {
-          clearTimeout(timer)
-        }
-        timer = setTimeout(() => {
-          timer = null
-          void refresh()
-        }, 150)
-      },
-    ),
-  ])
-
-  // Read once after subscribing so that a translation which finished between
-  // the initial preview request and subscription setup cannot be missed.
-  void refresh()
+  void syncModel()
+  const modelPoll = setInterval(() => void syncModel(), 500)
 
   return async () => {
     disposed = true
-    if (timer) {
-      clearTimeout(timer)
-      timer = null
-    }
-    await sc.destroyElementaryEventSubscriptions(subscription.id)
+    clearInterval(modelPoll)
   }
 }
 

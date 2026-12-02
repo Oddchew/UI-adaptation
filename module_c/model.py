@@ -25,12 +25,12 @@ from .catalog import (
 
 def tutor_model(interface_id: str = 'python_tutor_model') -> dict[str, Any]:
     return {'id': interface_id, 'title': 'Python tutor', 'components': [
-        {'id': 'task_panel', 'typeId': 'window', 'props': {'visible': True}},
+        {'id': 'task_panel', 'typeId': 'window', 'semanticRole': 'content_region', 'props': {'visible': True}},
         {'id': 'code_editor', 'typeId': 'text_area', 'props': {'visible': True}},
-        {'id': 'hints_panel', 'typeId': 'window', 'props': {'visible': False}},
+        {'id': 'hints_panel', 'typeId': 'window', 'semanticRole': 'assistance_region', 'props': {'visible': False}},
         {'id': 'results_panel', 'typeId': 'window', 'props': {'visible': True}},
         {'id': 'history_panel', 'typeId': 'window', 'props': {'visible': True}},
-        {'id': 'history_content', 'typeId': 'list', 'props': {'visible': True}},
+        {'id': 'history_content', 'typeId': 'list', 'semanticRole': 'history_region', 'props': {'visible': True}},
         {'id': 'dialog_panel', 'typeId': 'window', 'props': {'visible': True}},
         {'id': 'advanced_panel', 'typeId': 'window', 'props': {'visible': True}},
     ], 'links': [{'id': 'history_contains', 'kind': 'contains',
@@ -47,6 +47,17 @@ def normalize_model(model: dict, interface_id: str) -> dict:
             raise ValueError('invalid_model_structure')
         if any(not isinstance(item, dict) for item in result['components']):
             raise ValueError('invalid_component')
+        if interface_id == 'python_tutor_model':
+            legacy_roles = {
+                'task_panel': 'content_region',
+                'hints_panel': 'assistance_region',
+                'history_content': 'history_region',
+            }
+            for component in result['components']:
+                if 'semanticRole' not in component:
+                    role = legacy_roles.get(component.get('id'))
+                    if role is not None:
+                        component['semanticRole'] = role
         ids = [item.get('id') for item in result['components']]
         if any(not isinstance(x, str) or not x for x in ids) or len(ids) != len(set(ids)):
             raise ValueError('ambiguous_component_id')
@@ -56,6 +67,11 @@ def normalize_model(model: dict, interface_id: str) -> dict:
                 raise ValueError('invalid_component')
             if item.get('typeId') not in COMPONENT_TYPES or not isinstance(item.get('props'), dict):
                 raise ValueError('invalid_component')
+            semantic_role = item.get('semanticRole')
+            if semantic_role is not None and (
+                not isinstance(semantic_role, str) or not semantic_role.strip()
+            ):
+                raise ValueError('invalid_semantic_role')
             type_by_id[item['id']] = item['typeId']
             for key, value in item['props'].items():
                 if key not in PROPERTY_TYPES:
@@ -97,6 +113,17 @@ def component_by_id(model: dict, component_id: str) -> dict | None:
     return matches[0] if matches else None
 
 
+def component_by_semantic_role(model: dict, semantic_role: str) -> dict | None:
+    """Resolve one component by its SC-defined semantic role."""
+    matches = [
+        component for component in model['components']
+        if component.get('semanticRole') == semantic_role
+    ]
+    if len(matches) > 1:
+        raise ValueError('ambiguous_semantic_role')
+    return matches[0] if matches else None
+
+
 def model_fingerprint(model: dict) -> str:
     """Return a stable fingerprint for a semantic UI snapshot, independent of SC ordering."""
     components = sorted(
@@ -104,6 +131,7 @@ def model_fingerprint(model: dict) -> str:
             {
                 'id': component.get('id'),
                 'typeId': component.get('typeId'),
+                'semanticRole': component.get('semanticRole'),
                 'props': component.get('props', {}),
             }
             for component in model.get('components', [])

@@ -21,6 +21,7 @@ class RuleMatch:
     source_event_ids: list[str]
     priority: int
     constraints: list[str]
+    target_semantic_role: Optional[str] = None
 
 
 def _et_value(et: Any) -> str:
@@ -214,9 +215,37 @@ def _metric(pkg: PackageAtoB, rule: AdaptationRule) -> tuple[float, list[str]]:
     return 0.0, []
 
 
+def _event_for_target(pkg: PackageAtoB, rule: AdaptationRule) -> Any | None:
+    """Resolve a rule's dynamic target from the event evidence that matched it."""
+    trigger = rule.trigger
+    if trigger.kind == TriggerKind.EVENT_PATTERN:
+        candidates = [
+            event for event in pkg.interaction_events
+            if _event_matches_pattern(event, trigger)
+        ]
+    elif trigger.kind == TriggerKind.EVENT_SEQUENCE:
+        candidates = _match_event_sequence(pkg, trigger.sequence)
+    else:
+        candidates = list(_events(
+            pkg,
+            trigger.event_type,
+            trigger.element_id,
+            trigger.action_id,
+        ))
+    return next(
+        (event for event in reversed(candidates) if isinstance(event.element_id, str) and event.element_id.strip()),
+        None,
+    )
+
+
 def rule_matches(pkg: PackageAtoB, rule: AdaptationRule) -> bool:
     if not rule.enabled:
         return False
+    if rule.repeatable and rule.trigger.kind == TriggerKind.EVENT_PATTERN:
+        if not pkg.interaction_events or not _event_matches_pattern(
+            pkg.interaction_events[-1], rule.trigger
+        ):
+            return False
     if rule.trigger.kind == TriggerKind.EVENT_SEQUENCE and (
         len(rule.trigger.sequence) < 2
         or any(
@@ -250,6 +279,9 @@ def rule_matches(pkg: PackageAtoB, rule: AdaptationRule) -> bool:
     value, _ = _metric(pkg, rule)
     if not _compare(value, float(rule.trigger.threshold), rule.trigger.op):
         return False
+    if rule.action.target_element_id == "$event_element":
+        if _event_for_target(pkg, rule) is None:
+            return False
     if rule.action.target_element_id == "$output_target":
         if not rule.trigger.action_id:
             return False
@@ -292,6 +324,17 @@ def evaluate_declarative_rules(
             ]
             targets = matching[-1].new_value.get("output_target_ids", [])
             target_element_id = targets[0]
+        elif target_element_id == "$event_element":
+            target_event = _event_for_target(pkg, rule)
+            if target_event is None:
+                continue
+            target_element_id = target_event.element_id
+        semantic_role = None
+        if target_element_id.startswith("$semantic_role:"):
+            semantic_role = target_element_id.partition(":")[2].strip()
+            if not semantic_role:
+                continue
+            target_element_id = ""
         # Adjust priority: lower priority number = preferred.
         # Positive effectiveness lowers effective priority (boosts rule).
         adj = 0
@@ -311,6 +354,7 @@ def evaluate_declarative_rules(
                 source_event_ids=src_ids,
                 priority=rule.priority + adj,
                 constraints=list(rule.constraints),
+                target_semantic_role=semantic_role,
             )
         )
     return matches

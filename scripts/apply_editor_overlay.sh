@@ -38,27 +38,31 @@ mapfile -d '' OVERLAY_FILES < <(find "$OVERLAY_ROOT" -type f -print0 | sort -z)
     exit 1
 }
 
-TARGET_PATHS=()
-DIFFERING=()
+previous_overlay_matches() {
+    local relative="$1"
+    local destination="$2"
+    local revision
+    while IFS= read -r revision; do
+        if git -C "$REPO_ROOT" show "$revision:integration/editor/overrides/$relative" 2>/dev/null |
+            cmp -s - "$destination"; then
+            return 0
+        fi
+    done < <(git -C "$REPO_ROOT" rev-list HEAD -- "integration/editor/overrides/$relative")
+    return 1
+}
 
 for file in "${OVERLAY_FILES[@]}"; do
     relative="${file#"$OVERLAY_ROOT"/}"
-    TARGET_PATHS+=("client/src/$relative")
     destination="$EDITOR_SRC/$relative"
-
-    if [[ ! -f "$destination" ]] || ! cmp -s "$file" "$destination"; then
-        DIFFERING+=("client/src/$relative")
+    [[ -f "$destination" ]] && cmp -s "$file" "$destination" && continue
+    [[ "$FORCE" == "1" ]] && continue
+    if [[ -n "$(git -C "$EDITOR_ROOT" status --porcelain -- "client/src/$relative")" ]] &&
+        ! previous_overlay_matches "$relative" "$destination"; then
+        echo "Overlay target has local edits outside committed overlay versions: client/src/$relative" >&2
+        echo "Review it first, or rerun with --force to replace it." >&2
+        exit 1
     fi
 done
-
-mapfile -t DIRTY < <(git -C "$EDITOR_ROOT" status --porcelain -- "${TARGET_PATHS[@]}")
-
-if ((${#DIRTY[@]} > 0 && ${#DIFFERING[@]} > 0)) && [[ "$FORCE" != "1" ]]; then
-    echo "Overlay target files have local edits. Review them first." >&2
-    echo "If you intentionally want to replace them, rerun with --force." >&2
-    printf '%s\n' "${DIRTY[@]}" >&2
-    exit 1
-fi
 
 for file in "${OVERLAY_FILES[@]}"; do
     relative="${file#"$OVERLAY_ROOT"/}"
