@@ -214,6 +214,29 @@ def _metric(pkg: PackageAtoB, rule: AdaptationRule) -> tuple[float, list[str]]:
     return 0.0, []
 
 
+def _event_for_target(pkg: PackageAtoB, rule: AdaptationRule) -> Any | None:
+    """Resolve a rule's dynamic target from the event evidence that matched it."""
+    trigger = rule.trigger
+    if trigger.kind == TriggerKind.EVENT_PATTERN:
+        candidates = [
+            event for event in pkg.interaction_events
+            if _event_matches_pattern(event, trigger)
+        ]
+    elif trigger.kind == TriggerKind.EVENT_SEQUENCE:
+        candidates = _match_event_sequence(pkg, trigger.sequence)
+    else:
+        candidates = list(_events(
+            pkg,
+            trigger.event_type,
+            trigger.element_id,
+            trigger.action_id,
+        ))
+    return next(
+        (event for event in reversed(candidates) if isinstance(event.element_id, str) and event.element_id.strip()),
+        None,
+    )
+
+
 def rule_matches(pkg: PackageAtoB, rule: AdaptationRule) -> bool:
     if not rule.enabled:
         return False
@@ -250,6 +273,9 @@ def rule_matches(pkg: PackageAtoB, rule: AdaptationRule) -> bool:
     value, _ = _metric(pkg, rule)
     if not _compare(value, float(rule.trigger.threshold), rule.trigger.op):
         return False
+    if rule.action.target_element_id == "$event_element":
+        if _event_for_target(pkg, rule) is None:
+            return False
     if rule.action.target_element_id == "$output_target":
         if not rule.trigger.action_id:
             return False
@@ -292,6 +318,11 @@ def evaluate_declarative_rules(
             ]
             targets = matching[-1].new_value.get("output_target_ids", [])
             target_element_id = targets[0]
+        elif target_element_id == "$event_element":
+            target_event = _event_for_target(pkg, rule)
+            if target_event is None:
+                continue
+            target_element_id = target_event.element_id
         # Adjust priority: lower priority number = preferred.
         # Positive effectiveness lowers effective priority (boosts rule).
         adj = 0
