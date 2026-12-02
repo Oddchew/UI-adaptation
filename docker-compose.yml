@@ -58,7 +58,9 @@ services:
       SC_REQUIRE: "1"
       SC_CONNECT_RETRIES: "20"
       MODULE_C_DB: /data/module_c.sqlite3
-      MODULE_C_TIMEOUT: "8"
+      # SC activation includes live reads, write verification and version commit.
+      # Keep the demo deadline above measured end-to-end SC latency.
+      MODULE_C_TIMEOUT: "${MODULE_C_TIMEOUT:-60}"
     healthcheck:
       test: ["CMD", "python", "-c", "import json, urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8765/api/health', timeout=2)); assert d.get('ok') is True and d.get('sc') is True"]
       interval: 5s

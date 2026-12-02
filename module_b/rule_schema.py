@@ -192,7 +192,7 @@ DEFAULT_RULES: list[AdaptationRule] = [
         respect_hint_hidden=True,
         trigger=RuleTrigger(kind=TriggerKind.ERROR_COUNT, threshold=2, op=CompareOp.GTE),
         action=RuleAction(
-            target_element_id="hints_panel",
+            target_element_id="$semantic_role:assistance_region",
             property="visible",
             old_value=False,
             new_value=True,
@@ -210,7 +210,7 @@ DEFAULT_RULES: list[AdaptationRule] = [
         respect_hint_hidden=True,
         trigger=RuleTrigger(kind=TriggerKind.ERROR_RATE, threshold=0.25, op=CompareOp.GTE),
         action=RuleAction(
-            target_element_id="hints_panel",
+            target_element_id="$semantic_role:assistance_region",
             property="visible",
             old_value=False,
             new_value=True,
@@ -223,7 +223,7 @@ DEFAULT_RULES: list[AdaptationRule] = [
         priority=2,
         trigger=RuleTrigger(kind=TriggerKind.HELP_COUNT, threshold=3, op=CompareOp.GTE),
         action=RuleAction(
-            target_element_id="main_content",
+            target_element_id="$semantic_role:content_region",
             property="font_size",
             old_value=14,
             new_value=16,
@@ -240,7 +240,7 @@ DEFAULT_RULES: list[AdaptationRule] = [
             require_no_success=True,
         ),
         action=RuleAction(
-            target_element_id="history_content",
+            target_element_id="$semantic_role:history_region",
             property="visible",
             old_value=True,
             new_value=False,

@@ -636,6 +636,27 @@ export function useEditorSession() {
     [commit],
   )
 
+  const patchSemanticRole = useCallback(
+    (componentId: string, rawRole: string) => {
+      if (busyRef.current) return
+      const role = rawRole.trim()
+      if (role && !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(role)) return
+      setModel((prev) => {
+        if (role && prev.components.some((item) =>
+          item.id !== componentId && item.semanticRole === role)) return prev
+        const current = prev.components.find((item) => item.id === componentId)
+        if (!current || (current.semanticRole ?? '') === role) return prev
+        return commit(prev, {
+          ...prev,
+          components: prev.components.map((item) => item.id === componentId
+            ? { ...item, semanticRole: role || undefined }
+            : item),
+        })
+      })
+    },
+    [commit],
+  )
+
   const patchPropsLive = useCallback(
     (componentId: string, patch: Partial<ComponentProps>) => {
       if (busyRef.current) {
@@ -1000,6 +1021,7 @@ export function useEditorSession() {
     selectAll,
     clearSelection,
     patchProps,
+    patchSemanticRole,
     patchPropsLive,
     patchPropsLiveMany,
     pushCheckpoint: pushCheckpointGuarded,

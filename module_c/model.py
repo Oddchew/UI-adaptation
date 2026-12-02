@@ -25,12 +25,12 @@ from .catalog import (
 
 def tutor_model(interface_id: str = 'python_tutor_model') -> dict[str, Any]:
     return {'id': interface_id, 'title': 'Python tutor', 'components': [
-        {'id': 'task_panel', 'typeId': 'window', 'props': {'visible': True}},
+        {'id': 'task_panel', 'typeId': 'window', 'semanticRole': 'content_region', 'props': {'visible': True}},
         {'id': 'code_editor', 'typeId': 'text_area', 'props': {'visible': True}},
-        {'id': 'hints_panel', 'typeId': 'window', 'props': {'visible': False}},
+        {'id': 'hints_panel', 'typeId': 'window', 'semanticRole': 'assistance_region', 'props': {'visible': False}},
         {'id': 'results_panel', 'typeId': 'window', 'props': {'visible': True}},
         {'id': 'history_panel', 'typeId': 'window', 'props': {'visible': True}},
-        {'id': 'history_content', 'typeId': 'list', 'props': {'visible': True}},
+        {'id': 'history_content', 'typeId': 'list', 'semanticRole': 'history_region', 'props': {'visible': True}},
         {'id': 'dialog_panel', 'typeId': 'window', 'props': {'visible': True}},
         {'id': 'advanced_panel', 'typeId': 'window', 'props': {'visible': True}},
     ], 'links': [{'id': 'history_contains', 'kind': 'contains',
@@ -47,6 +47,17 @@ def normalize_model(model: dict, interface_id: str) -> dict:
             raise ValueError('invalid_model_structure')
         if any(not isinstance(item, dict) for item in result['components']):
             raise ValueError('invalid_component')
+        if interface_id == 'python_tutor_model':
+            legacy_roles = {
+                'task_panel': 'content_region',
+                'hints_panel': 'assistance_region',
+                'history_content': 'history_region',
+            }
+            for component in result['components']:
+                if 'semanticRole' not in component:
+                    role = legacy_roles.get(component.get('id'))
+                    if role is not None:
+                        component['semanticRole'] = role
         ids = [item.get('id') for item in result['components']]
         if any(not isinstance(x, str) or not x for x in ids) or len(ids) != len(set(ids)):
             raise ValueError('ambiguous_component_id')

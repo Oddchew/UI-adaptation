@@ -319,6 +319,7 @@ export async function watchInterfaceHtml(
   let refreshing = false
   let refreshAgain = false
   let timer: ReturnType<typeof setTimeout> | null = null
+  let lastHtml: string | null = null
 
   const refresh = async () => {
     if (disposed || refreshing) {
@@ -328,7 +329,8 @@ export async function watchInterfaceHtml(
     refreshing = true
     try {
       const html = await readInterfaceHtml(modelId, sc)
-      if (!disposed) {
+      if (!disposed && html !== lastHtml) {
+        lastHtml = html
         onHtml(html)
       }
     } catch (err) {
@@ -364,9 +366,16 @@ export async function watchInterfaceHtml(
   // Read once after subscribing so that a translation which finished between
   // the initial preview request and subscription setup cannot be missed.
   void refresh()
+  // The translator updates a stable SC-link in place; outgoing-arc events
+  // alone cannot observe content changes. Poll the current representation
+  // as a fallback and reload the preview only when the HTML actually changes.
+  const poll = setInterval(() => {
+    if (!disposed && !refreshing) void refresh()
+  }, 1000)
 
   return async () => {
     disposed = true
+    clearInterval(poll)
     if (timer) {
       clearTimeout(timer)
       timer = null

@@ -119,12 +119,12 @@ class ModuleBCourseworkAlignmentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_explicit_hint_hide_control_is_not_blocked_by_automatic_threshold(self):
         pkg = make_package(
-            [event(EventType.HINT_HIDE, interface_id="python_tutor_model")],
+            [event(EventType.HINT_HIDE, interface_id="python_tutor_model", element_id="hints_panel")],
             interface_id="python_tutor_model",
         )
         result = await self.make_b().decide(pkg)
         self.assertEqual(result.status, DecisionStatus.COMMAND)
-        self.assertEqual(result.command.rule_id, "user_hide_hint")
+        self.assertEqual(result.command.rule_id, "R_user_hide_event_target")
 
     async def test_manual_override_vetoes_legacy_user_action_path(self):
         pkg = make_package(

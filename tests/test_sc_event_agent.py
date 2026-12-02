@@ -1,4 +1,5 @@
 import unittest
+import asyncio
 from datetime import datetime, timedelta, timezone
 
 from integration.sc_event_agent import ScEventTriggerAgent
@@ -35,6 +36,37 @@ class FakeModuleA:
 
 
 class ScEventTriggerAgentTests(unittest.IsolatedAsyncioTestCase):
+    async def test_poll_reconnects_after_sc_restart(self):
+        class RestartedStorage(FakeScStorage):
+            connected = False
+            reconnects = 0
+
+            def is_sc_ready(self):
+                return self.connected
+
+            async def connect_sc(self, retries=1):
+                self.connected = True
+                self.reconnects += 1
+                return True
+
+            async def get_pending_trigger_events(self, limit=50):
+                if not self.connected:
+                    raise RuntimeError('SC connection closed')
+                return await super().get_pending_trigger_events(limit)
+
+        storage = RestartedStorage()
+        agent = ScEventTriggerAgent(storage, FakeModuleA(), poll_interval=0.01)
+        await agent.start()
+        try:
+            await asyncio.wait_for(agent.submit(InteractionEvent(
+                id='after-restart', user_id='student', interface_id='ui',
+                event_type=EventType.UI_INTERACTION, timestamp='2026-11-30T12:00:00Z',
+            )), timeout=1)
+            self.assertEqual(storage.reconnects, 1)
+            self.assertEqual(storage.statuses['after-restart'], 'processed')
+        finally:
+            await agent.stop()
+
     async def test_submitted_sc_event_is_dispatched_and_acknowledged(self):
         storage = FakeScStorage()
         module_a = FakeModuleA()

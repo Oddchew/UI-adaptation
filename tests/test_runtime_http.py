@@ -19,7 +19,7 @@ class BrowserIntegration(unittest.TestCase):
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
         tempdir = tempfile.TemporaryDirectory()
-        env = dict(os.environ, MODULE_A_PORT=str(port), MODULE_A_USE_SC='0', MODULE_C_USE_SC='0', PYTHONUTF8='1', MODULE_C_DB=str(Path(tempdir.name) / 'test.sqlite3'))
+        env = dict(os.environ, MODULE_A_PORT=str(port), MODULE_A_USE_SC='0', MODULE_B_USE_SC='0', MODULE_C_USE_SC='0', SC_REQUIRE='0', PYTHONUTF8='1', MODULE_C_DB=str(Path(tempdir.name) / 'test.sqlite3'))
         server = subprocess.Popen([sys.executable, str(ROOT / 'integration/server.py')], cwd=ROOT,
                                   env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         base = f'http://127.0.0.1:{port}'
