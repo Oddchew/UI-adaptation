@@ -35,8 +35,8 @@ namespace
 {
 std::string ReadInterfaceIdentifier(ScAgentContext & context, ScAddr const & interfaceNode)
 {
-  ScTemplate template;
-  template.Quintuple(
+  ScTemplate interfaceIdTemplate;
+  interfaceIdTemplate.Quintuple(
       interfaceNode,
       ScType::VarCommonArc,
       ScType::VarNodeLink >> "_interface_id",
@@ -44,7 +44,7 @@ std::string ReadInterfaceIdentifier(ScAgentContext & context, ScAddr const & int
       HTMLTranslatorKeynodes::nrel_ui_id);
   std::string identifier;
   context.SearchByTemplate(
-      template,
+      interfaceIdTemplate,
       [&](ScTemplateSearchResultItem const & item)
       {
         ScAddr link;
