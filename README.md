@@ -155,10 +155,12 @@ pip install "py-sc-client>=0.4.0"
 
 ```bash
 bash scripts/bootstrap_containers.sh
-docker compose build
+docker compose --profile observability build
 docker compose run --rm knowledge-base build
-docker compose up -d
+docker compose --profile observability up -d
 ```
+
+Эта команда также запускает SC-Web на http://localhost:8002. Для Windows-команд, просмотра журнала событий и открытия отдельных SC-узлов используйте [инструкцию по SC-Web](docs/SC_WEB_EVENT_JOURNAL.md). Пересборка БЗ очищает данные SC-memory, включая накопленные события.
 
 Проверка: `curl -s http://127.0.0.1:8765/api/health` — ожидается `"ok": true, "sc": true, "sc_agent": true`.
 

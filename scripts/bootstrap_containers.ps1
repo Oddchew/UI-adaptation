@@ -85,6 +85,24 @@ $appPath = Join-Path $upstreamRoot 'ostis-example-app'
 & git -c core.longpaths=true -C $appPath submodule update --init --recursive
 if ($LASTEXITCODE -ne 0) { throw 'ostis-example-app submodule checkout failed' }
 
+# SC-Web's language endpoint must return numeric SC addresses. The pinned
+# server currently attempts to JSON-encode ScAddr objects directly, which
+# raises a 500 once the demo KB includes its language set.
+$scWebApi = Join-Path $appPath 'interface\sc-web\server\handlers\api.py'
+$scWebApiContent = [System.IO.File]::ReadAllText($scWebApi)
+$scWebApiUnpatched = 'self.finish(json.dumps(langs))'
+$scWebApiPatched = 'self.finish(json.dumps(list(dict.fromkeys(lang.value for lang in langs))))'
+$scWebApiLegacyPatched = 'self.finish(json.dumps([lang.value for lang in langs]))'
+if ($scWebApiContent.Contains($scWebApiUnpatched)) {
+    $scWebApiContent = $scWebApiContent.Replace($scWebApiUnpatched, $scWebApiPatched)
+    [System.IO.File]::WriteAllText($scWebApi, $scWebApiContent, [System.Text.UTF8Encoding]::new($false))
+} elseif ($scWebApiContent.Contains($scWebApiLegacyPatched)) {
+    $scWebApiContent = $scWebApiContent.Replace($scWebApiLegacyPatched, $scWebApiPatched)
+    [System.IO.File]::WriteAllText($scWebApi, $scWebApiContent, [System.Text.UTF8Encoding]::new($false))
+} elseif (-not $scWebApiContent.Contains($scWebApiPatched)) {
+    throw "Could not apply the SC-Web language serialization fix to $scWebApi"
+}
+
 # Overlay the translator sources from the coursework archive and prepare a
 # clean named Docker build context without the ostis-ui Git history/build tree.
 $uiPath = Join-Path $upstreamRoot 'ostis-ui'
@@ -120,6 +138,15 @@ $imsTarget = Join-Path $demoSources 'ims.ostis.kb'
 New-Item -ItemType Directory -Path $imsTarget -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $imsSource 'specification.scs') -Destination $imsTarget -Force
 Copy-TreeContents (Join-Path $imsSource 'ui') (Join-Path $imsTarget 'ui')
+
+# Include the standard SC-Web semantic-neighborhood command in the KB sources,
+# and point the initial SC-Web view at the persisted interaction-event class.
+$scWebSources = Join-Path $demoSources 'sc_web'
+$viewNeighborhood = Join-Path $imsSource 'ims\ostis_tech\lib_ostis\sectn_lib_of_reusable_comp_ui\ui_menu\search\authorized_users\without_context\find_full_semantic_square'
+$searchNeighborhood = Join-Path $imsSource 'ims\ostis_tech\lib_ostis\sectn_lib_reusable_comp_kpm\reusable_sc_agents\lib_c_agents\search_of_full_semantic_neighborhood'
+Copy-TreeContents $viewNeighborhood (Join-Path $scWebSources 'view_full_neighborhood')
+Copy-TreeContents $searchNeighborhood (Join-Path $scWebSources 'search_full_neighborhood')
+Copy-Item -LiteralPath (Join-Path $repoRoot 'integration\sc-web\ui_adaptation_start.scs') -Destination (Join-Path $scWebSources 'ui_adaptation_start.scs') -Force
 
 foreach ($relativeSource in @(
     'non_subject_domain_concepts',
@@ -159,4 +186,4 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'docker\Dockerfile.editor') -Destina
 Copy-Item -LiteralPath (Join-Path $repoRoot 'docker\Dockerfile.knowledge-base') -Destination (Join-Path $appPath 'Dockerfile.ui-adaptation') -Force
 
 Write-Host 'Container sources are ready.'
-Write-Host 'Next: docker compose build; docker compose run --rm knowledge-base build; docker compose up -d'
+Write-Host 'Next: docker compose --profile observability build; docker compose run --rm knowledge-base build; docker compose --profile observability up -d'

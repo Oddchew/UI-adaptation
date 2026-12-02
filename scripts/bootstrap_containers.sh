@@ -52,6 +52,30 @@ done
 APP_PATH="$UPSTREAM_ROOT/ostis-example-app"
 git -C "$APP_PATH" submodule update --init --recursive
 
+# SC-Web's language endpoint must return numeric SC addresses. The pinned
+# server currently attempts to JSON-encode ScAddr objects directly, which
+# raises a 500 once the demo KB includes its language set.
+SC_WEB_API="$APP_PATH/interface/sc-web/server/handlers/api.py"
+python3 - "$SC_WEB_API" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+original = "self.finish(json.dumps(langs))"
+legacy = "self.finish(json.dumps([lang.value for lang in langs]))"
+patched = "self.finish(json.dumps(list(dict.fromkeys(lang.value for lang in langs))))"
+
+if original in source:
+    source = source.replace(original, patched)
+elif legacy in source:
+    source = source.replace(legacy, patched)
+elif patched not in source:
+    raise SystemExit(f"Could not apply SC-Web language serialization fix to {path}")
+
+path.write_text(source, encoding="utf-8")
+PY
+
 OSTIS_UI_PATH="$UPSTREAM_ROOT/ostis-ui"
 copy_tree_contents \
     "$REPO_ROOT/integration/translator/ostis-ui" \
@@ -100,6 +124,18 @@ IMS_TARGET="$DEMO_SOURCES/ims.ostis.kb"
 mkdir -p "$IMS_TARGET"
 cp -f "$IMS_SOURCE/specification.scs" "$IMS_TARGET/"
 copy_tree_contents "$IMS_SOURCE/ui" "$IMS_TARGET/ui"
+
+# Include the standard SC-Web semantic-neighborhood command in the KB sources,
+# and point the initial SC-Web view at the persisted interaction-event class.
+SC_WEB_SOURCES="$DEMO_SOURCES/sc_web"
+copy_tree_contents \
+    "$IMS_SOURCE/ims/ostis_tech/lib_ostis/sectn_lib_of_reusable_comp_ui/ui_menu/search/authorized_users/without_context/find_full_semantic_square" \
+    "$SC_WEB_SOURCES/view_full_neighborhood"
+copy_tree_contents \
+    "$IMS_SOURCE/ims/ostis_tech/lib_ostis/sectn_lib_reusable_comp_kpm/reusable_sc_agents/lib_c_agents/search_of_full_semantic_neighborhood" \
+    "$SC_WEB_SOURCES/search_full_neighborhood"
+cp -f "$REPO_ROOT/integration/sc-web/ui_adaptation_start.scs" \
+    "$SC_WEB_SOURCES/ui_adaptation_start.scs"
 
 for relative in \
     non_subject_domain_concepts \
@@ -150,6 +186,6 @@ cp -f "$REPO_ROOT/docker/Dockerfile.knowledge-base" \
     "$APP_PATH/Dockerfile.ui-adaptation"
 
 echo "Container sources are ready."
-echo "Next: docker compose build"
+echo "Next: docker compose --profile observability build"
 echo "Then: docker compose run --rm knowledge-base build"
-echo "Then: docker compose up -d"
+echo "Then: docker compose --profile observability up -d"

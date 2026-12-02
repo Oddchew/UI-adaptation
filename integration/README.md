@@ -8,6 +8,7 @@
 - `static/` — legacy demo UI и страница журнала событий из sc-memory (`/events`).
 - `editor/overrides/` — файлы overlay для `ostis-ui-editor`.
 - `editor/README.md` — контракт журналируемых действий редактора и полей SC-событий для правил.
+- `sc-web/ui_adaptation_start.scs` — стартовый узел журнала событий и подписи для SC-Web.
 - `translator/ostis-ui/` — C++-overlay HTML-переводчика и SC-агента автоматической генерации из архива курсовой.
 - `kb/overlay/` — схема абстрактной UI-модели, нужная редактору и транслятору.
 - `../scripts/apply_editor_overlay.ps1` — установка overlay в соседний checkout редактора. Скрипт проверяет незакоммиченные изменения перед копированием.
@@ -20,36 +21,38 @@
 
 ```powershell
 .\scripts\bootstrap_containers.ps1
-docker compose build
+docker compose --profile observability build
 docker compose run --rm knowledge-base build
-docker compose up -d
+docker compose --profile observability up -d
 ```
 
-Bootstrap клонирует в игнорируемую папку `upstream/` закреплённые версии `ostis-example-app`, `ostis-ui-editor` и `ostis-ui`. Он накладывает исходники HTMLTranslatorModule из архива, собирает чистый named build context без `.git`, добавляет SC-схему модели и устанавливает overlay редактора. Он создаёт общий `..\.env` из `.env.example`, только если файла ещё нет, и не перезаписывает существующий `.env`. Полная IMS в демо не загружается: используются базовые схемы UI, схемы адаптации и две SC-модели Python Tutor.
+Bootstrap клонирует в игнорируемую папку `upstream/` закреплённые версии `ostis-example-app`, `ostis-ui-editor` и `ostis-ui`. Он накладывает исходники HTMLTranslatorModule из архива, собирает чистый named build context без `.git`, добавляет SC-схемы редактора и SC-Web, устанавливает overlay редактора и исправляет сериализацию языков в SC-Web. Он создаёт общий `..\.env` из `.env.example`, только если файла ещё нет, и не перезаписывает существующий `.env`. Полная IMS в демо не загружается: используются базовые схемы UI, схемы адаптации, SC-Web-команды просмотра графа и две SC-модели Python Tutor.
 
-Compose поднимает три сервиса:
+С профилем `observability` Compose поднимает четыре сервиса:
 
 | Сервис | Адрес | Назначение |
 |---|---|---|
 | React-редактор | http://localhost:5173 | Интерфейс коллеги с настройками темы, озвучиванием и голосовым поиском |
 | sc-machine / БЗ | `ws://localhost:8090/ws_json` | SC-память, UI-модели и HTML-представления; SC-machine загружает собранный HTMLTranslatorModule |
 | Адаптационный API | http://localhost:8765 | Модули A/B/C и SC-журнал событий; C пишет UI-изменения в SC без браузерного подтверждения |
+| SC-Web | http://localhost:8002 | Просмотр графа журнала и отдельных SC-событий |
 
 Поток отображения: редактор сохраняет выбранную модель в БЗ → редактор запускает `action_translate_sc_to_html` и открывает результат → Module C меняет свойство SC-модели → `AutoRepresentationAgent` повторно генерирует HTML для активной модели → открытая вкладка предпросмотра перечитывает `nrel_html_representation` из БЗ. Кнопка «Предпросмотр HTML из БЗ» также запускает ручную трансляцию и повторно открывает уже созданную вкладку. Для части атрибутов браузер не обновляет DOM самостоятельно; они обновляются после полной генерации HTML, которую выполняет агент.
 
-Чтобы посмотреть граф БЗ в sc-web, запустите дополнительный сервис:
+SC-Web включён в Compose-профиль `observability`, поэтому стартовая команда выше запускает его вместе с редактором, БЗ и адаптационным API. Если остальные сервисы уже работают, SC-Web можно добавить отдельно:
 
 ```powershell
 docker compose --profile observability up -d sc-web
 ```
 
-Он доступен на http://localhost:8002. Данные sc-machine и SQLite-версии Module C хранятся в Docker volumes. После изменения SC-файлов остановите сервисы, повторно выполните bootstrap (он перенесёт обновлённые модели в `upstream/`), пересоберите БЗ и поднимите контейнеры:
+SC-Web доступен на http://localhost:8002. Подробные шаги просмотра журнала и конкретных событий приведены в [инструкции SC-Web](../docs/SC_WEB_EVENT_JOURNAL.md). Данные sc-machine и SQLite-версии Module C хранятся в Docker volumes. Сборка БЗ командой `docker compose run --rm knowledge-base build` очищает и пересоздаёт SC-память, включая накопленный журнал событий; выполняйте её только при первоначальной настройке или когда действительно нужно пересобрать SC-модели. После изменения SC-файлов остановите сервисы, повторно выполните bootstrap (он перенесёт обновлённые модели в `upstream/`), пересоберите БЗ и поднимите контейнеры:
 
 ```powershell
-docker compose stop editor adaptation knowledge-base
+docker compose --profile observability stop
 .\scripts\bootstrap_containers.ps1
+docker compose --profile observability build
 docker compose run --rm knowledge-base build
-docker compose up -d
+docker compose --profile observability up -d
 ```
 
 После запуска можно проверить готовность адаптационного контура и прочитать состояние настроек:
@@ -81,7 +84,7 @@ docker compose up -d --force-recreate adaptation
 
 У выбранного компонента в панели свойств можно задать семантическую роль, например `content_region` или `primary_action`. Роль должна быть уникальной в интерфейсе и состоять из латинских букв, цифр и подчёркиваний. Редактор читает её из `nrel_ui_semantic_role` и записывает обратно при сохранении модели, поэтому правила с `$semantic_role:<role>` продолжают работать после правок интерфейса.
 
-Для просмотра графов откройте sc-web и найдите concept_ui_interaction_event, concept_manual_override_event и ui_adaptation_event_trigger_queue. Журнал /events показывает обработанные записи из SC.
+Откройте http://localhost:8002: стартовая команда показывает граф класса `concept_interaction_event`, то есть журнал, включая уже обработанные события. Очередь `ui_adaptation_event_trigger_queue` содержит только ожидающие обработки события. Для отдельной записи откройте узел `ui_event_<ID>` из графа или используйте `?sys_id=ui_event_<UUID_с_подчёркиваниями>`. Подробности и пример см. в [инструкции SC-Web](../docs/SC_WEB_EVENT_JOURNAL.md).
 
 Первичная сборка образа OSTIS и базы может занять несколько минут. Если порты `5173`, `8090`, `8765` или `8002` заняты, остановите конфликтующие локальные процессы либо измените публикацию портов в `docker-compose.yml`.
 
