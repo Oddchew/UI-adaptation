@@ -7,6 +7,7 @@ from dataclasses import replace
 from module_a import ModuleA, ModuleAConfig, InMemoryStorage, InteractionEvent, EventType
 from module_b import ModuleB, CommandBtoC
 from module_c import ModuleC, MemoryRepository, SQLiteRepository, MemoryRuntime, default_model, component_by_id
+from module_c.model import AdaptationPolicy
 
 
 def command(**changes):
@@ -58,9 +59,7 @@ class ModuleCTests(unittest.IsolatedAsyncioTestCase):
         }
         repo = MemoryRepository()
         repo.register("another_interface", model)
-        c = ModuleC(repo, MemoryRuntime(), policy=__import__(
-            "module_c.model", fromlist=["AdaptationPolicy"]
-        ).AdaptationPolicy({"some_other_component": {"visible"}}))
+        c = ModuleC(repo, MemoryRuntime(), policy=AdaptationPolicy({"some_other_component": {"visible"}}))
         cmd = CommandBtoC(
             "generic-2", "another_interface", "user", "v1",
             "generic_panel_42", "visible", False, True,
