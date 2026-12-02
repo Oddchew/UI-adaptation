@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <string>
 #include <format>
+#include <mutex>
 #include <set>
 #include <unordered_map>
 #include <unordered_set>
@@ -96,7 +97,10 @@ ScAddr HTMLTranslator::TranslateSCToHTML(ScAgentContext & context, ScAddr const 
     throw std::runtime_error(message);
   }
 
-  auto answerHTMLLink = context.GenerateLink();
+  // Serialize publication (manual and automatic actions may overlap).
+  static std::mutex translationMutex;
+  std::lock_guard const translationLock(translationMutex);
+  ScAddr answerHTMLLink;
 
   try
   {
@@ -109,7 +113,40 @@ ScAddr HTMLTranslator::TranslateSCToHTML(ScAgentContext & context, ScAddr const 
     auto html =
         BuildHTML(std::move(interfaceAbstractTree), std::move(resolvedUIComponents), std::move(resolvedUILinks));
     ReplaceAll(html, "__OSTIS_INTERFACE_ID__", EscapeHTMLAttribute(ReadInterfaceIdentifier(context, interfaceNode)));
+    // Keep exactly one current representation. Search order is not a version
+    // order; old installations may already have several representations.
+    ScTemplate representationTemplate;
+    representationTemplate.Quintuple(
+        interfaceNode,
+        ScType::VarCommonArc >> "_representation_arc",
+        ScType::VarNodeLink >> "_representation_link",
+        ScType::VarPermPosArc,
+        HTMLTranslatorKeynodes::nrel_html_representation);
+    std::vector<std::pair<ScAddr, ScAddr>> representations;
+    context.SearchByTemplate(
+        representationTemplate,
+        [&](ScTemplateSearchResultItem const & item)
+        {
+          ScAddr arc, link;
+          item.Get("_representation_arc", arc);
+          item.Get("_representation_link", link);
+          representations.emplace_back(arc, link);
+        });
+    answerHTMLLink = representations.empty() ? context.GenerateLink() : representations.front().second;
     context.SetLinkContent(answerHTMLLink, html);
+    if (representations.empty())
+    {
+      ScAddr arc = context.GenerateConnector(ScType::ConstCommonArc, interfaceNode, answerHTMLLink);
+      context.GenerateConnector(ScType::ConstPermPosArc, HTMLTranslatorKeynodes::nrel_html_representation, arc);
+    }
+    else
+    {
+      // Remove only obsolete interface connectors; retain links referenced by
+      // previous action results. Subsequent translations update the live link.
+      for (auto const & [arc, link] : representations)
+        if (arc != representations.front().first && context.IsElement(arc))
+          context.EraseElement(arc);
+    }
   }
   catch (std::exception const & e)
   {
@@ -118,8 +155,7 @@ ScAddr HTMLTranslator::TranslateSCToHTML(ScAgentContext & context, ScAddr const 
     throw std::runtime_error(message);
   }
 
-  ScAddr arcAddr = context.GenerateConnector(ScType::ConstCommonArc, interfaceNode, answerHTMLLink);
-  context.GenerateConnector(ScType::ConstPermPosArc, HTMLTranslatorKeynodes::nrel_html_representation, arcAddr);
+
   if (!context.IsElement(answerHTMLLink))
   {
     auto const message = std::format("{}: given result link is invalid.", className);
