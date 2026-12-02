@@ -245,7 +245,7 @@ async function initiateTranslateAction(
   client: ScClient,
   iface: ScAddr,
   kn: PreviewKeynodes,
-): Promise<void> {
+): Promise<ScAddr> {
   const build = new ScConstruction()
   build.generateNode(ScType.ConstNode, 'action')
   build.generateConnector(ScType.ConstPermPosArc, kn.action, 'action')
@@ -276,6 +276,33 @@ async function initiateTranslateAction(
   if (outcome === 'error') {
     throw new Error('error.translateAgentError')
   }
+  return action
+}
+
+async function readActionHtml(client: ScClient, action: ScAddr): Promise<string> {
+  const nrelResult = await requireKeynode(client, 'nrel_result')
+  const resultTemplate = new ScTemplate()
+  resultTemplate.quintuple(
+    action,
+    ScType.VarCommonArc,
+    [ScType.VarNode, '_result'],
+    ScType.VarPermPosArc,
+    nrelResult,
+  )
+  const results = await client.searchByTemplate(resultTemplate)
+  for (const result of results) {
+    const linkTemplate = new ScTemplate()
+    linkTemplate.triple(
+      result.get('_result'),
+      ScType.VarPermPosArc,
+      [ScType.VarNodeLink, '_html'],
+    )
+    for (const row of await client.searchByTemplate(linkTemplate)) {
+      const html = await readLinkString(client, row.get('_html'))
+      if (html.trim()) return html
+    }
+  }
+  throw new Error('error.htmlMissing')
 }
 
 export async function translateInterfaceToHtml(
@@ -285,13 +312,8 @@ export async function translateInterfaceToHtml(
   const sc = client ?? (await connectSc())
   const kn = await resolvePreviewKeynodes(sc)
   const iface = await resolveInterfaceNode(sc, modelId)
-  await initiateTranslateAction(sc, iface, kn)
-
-  const html = await readHtmlFromInterface(sc, iface, kn.nrelHtml)
-  if (!html) {
-    throw new Error('error.htmlMissing')
-  }
-  return html
+  const action = await initiateTranslateAction(sc, iface, kn)
+  return readActionHtml(sc, action)
 }
 
 export async function readInterfaceHtml(
@@ -314,70 +336,13 @@ export async function watchInterfaceHtml(
   client?: ScClient,
 ): Promise<() => Promise<void>> {
   const sc = client ?? (await connectSc())
-  const iface = await resolveInterfaceNode(sc, modelId)
   let disposed = false
-  let refreshing = false
-  let refreshAgain = false
-  let timer: ReturnType<typeof setTimeout> | null = null
   let lastHtml: string | null = null
   let lastModel: string | null = null
   let modelChecking = false
 
-  const refresh = async () => {
-    if (disposed || refreshing) {
-      refreshAgain = true
-      return
-    }
-    refreshing = true
-    try {
-      const html = await readInterfaceHtml(modelId, sc)
-      if (!disposed && html !== lastHtml) {
-        lastHtml = html
-        onHtml(html)
-      }
-    } catch (err) {
-      console.error('Failed to refresh HTML preview', err)
-    } finally {
-      refreshing = false
-      if (refreshAgain && !disposed) {
-        refreshAgain = false
-        await refresh()
-      }
-    }
-  }
-
-  const [subscription] = await sc.createElementaryEventSubscriptions([
-    new ScEventSubscriptionParams(
-      iface,
-      ScEventType.AfterGenerateOutgoingArc,
-      () => {
-        if (disposed) {
-          return
-        }
-        if (timer) {
-          clearTimeout(timer)
-        }
-        timer = setTimeout(() => {
-          timer = null
-          void refresh()
-        }, 150)
-      },
-    ),
-  ])
-
-  // Read once after subscribing so that a translation which finished between
-  // the initial preview request and subscription setup cannot be missed.
-  void refresh()
-  // The translator updates a stable SC-link in place; outgoing-arc events
-  // alone cannot observe content changes. Poll the current representation
-  // as a fallback and reload the preview only when the HTML actually changes.
-  const poll = setInterval(() => {
-    if (!disposed && !refreshing) void refresh()
-  }, 1000)
-
-  // The adaptation runtime changes SC property links. Some KB builds do not
-  // automatically run the HTML translator for those edits, leaving the live
-  // representation stale even though the authoritative model has changed.
+  // Follow the SC model and read each translation's own result. Older KB
+  // images can retain multiple interface HTML relations with no ordering.
   const syncModel = async () => {
     if (disposed || modelChecking) return
     modelChecking = true
@@ -410,13 +375,7 @@ export async function watchInterfaceHtml(
 
   return async () => {
     disposed = true
-    clearInterval(poll)
     clearInterval(modelPoll)
-    if (timer) {
-      clearTimeout(timer)
-      timer = null
-    }
-    await sc.destroyElementaryEventSubscriptions(subscription.id)
   }
 }
 
