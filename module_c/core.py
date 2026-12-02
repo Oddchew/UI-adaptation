@@ -523,6 +523,7 @@ class ModuleC:
             key = await self._context_key(command.interface_id, command.user_id, command.session_id)
             async with self._locks.setdefault(key, asyncio.Lock()):
                 incoming_signature = asdict(command)
+                command = copy.copy(command)
                 previous = await self.repository.result(command.request_id)
                 if previous:
                     if previous['command'] != incoming_signature:
@@ -530,6 +531,17 @@ class ModuleC:
                         active = current_context[0] if current_context else None
                         return UIResponse(command.request_id, 'rejected', active, 0, 'request_id_conflict')
                     if not previous.get('delivered'):
+                        if command.target_semantic_role is not None:
+                            current_context = await self.repository.current(key)
+                            if current_context:
+                                try:
+                                    resolved = component_by_semantic_role(
+                                        current_context[1], command.target_semantic_role
+                                    )
+                                except ValueError:
+                                    resolved = None
+                                if resolved is not None:
+                                    command.target_element_id = resolved['id']
                         await self._notify(command, UIResponse(**previous['response']), previous.get('version_before'))
                     return UIResponse(**previous['response'])
                 current = await self.repository.current(key)
