@@ -234,9 +234,13 @@ class UserModelManager:
         events = await self.get_events_in_window(user_id, event.interface_id if event else None, event.session_id if event else None)
         if event and event.event_type == EventType.SUCCESSFUL_ACTION and event.action_id:
             return True, "threshold"
-        if events and (events[-1].event_type == EventType.HINT_HIDE or
-                       (events[-1].event_type == EventType.BLOCK_OPEN and events[-1].element_id == 'history_content') or
-                       (events[-1].event_type == EventType.MANUAL_OVERRIDE and events[-1].property == 'adaptation_mode')):
+        if event and event.event_type in {
+            EventType.HINT_HIDE,
+            EventType.BLOCK_OPEN,
+            EventType.BLOCK_CLOSE,
+        }:
+            return True, "threshold"
+        if event and event.event_type == EventType.MANUAL_OVERRIDE and event.property == "adaptation_mode":
             return True, "threshold"
         errors = [e for e in events if e.event_type == EventType.ERROR and e.error_code]
         if errors:
