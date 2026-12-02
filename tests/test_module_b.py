@@ -265,6 +265,28 @@ async def run() -> None:
         "generic event target resolution",
     )
 
+    semantic_role_rule = [{
+        "id": "R_semantic_role",
+        "priority": 1,
+        "trigger": {"kind": "event_pattern", "event_type": "block_open", "threshold": 1},
+        "action": {
+            "target_element_id": "$semantic_role:content_region",
+            "property": "visible",
+            "old_value": False,
+            "new_value": True,
+        },
+    }]
+    semantic_b = ModuleB(rules=semantic_role_rule)
+    semantic_b.set_version_provider(lambda _: "ui_v1")
+    semantic_result = await semantic_b.decide(event_pkg)
+    assert_(
+        semantic_result.status == DecisionStatus.COMMAND
+        and semantic_result.command is not None
+        and semantic_result.command.target_element_id == ""
+        and semantic_result.command.target_semantic_role == "content_region",
+        "semantic role selector is carried to Module C",
+    )
+
     print(f"\n\npassed={passed} failed={failed}")
     for e in errors:
         print(" -", e)
