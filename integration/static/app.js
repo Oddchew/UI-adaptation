@@ -1,10 +1,10 @@
 const USER = 'user_demo';
 const SESSION = crypto.randomUUID();
 const params = new URLSearchParams(location.search);
-const INTERFACE = params.get('interface_id') || 'python_tutor_model';
+const INTERFACE = params.get('interface_id');
 const CONTEXT = 'user_id=' + encodeURIComponent(USER) +
   '&session_id=' + encodeURIComponent(SESSION) +
-  '&interface_id=' + encodeURIComponent(INTERFACE);
+  (INTERFACE ? '&interface_id=' + encodeURIComponent(INTERFACE) : '');
 const seen = new Set();
 let feedbackTimer;
 
@@ -386,11 +386,16 @@ document.getElementById('btn-reset-b').addEventListener('click', async () => {
 document.getElementById('theme').addEventListener('change', event => {
   document.body.classList.toggle('theme-dark', event.target.value === 'dark');
 });
-document.title = INTERFACE + ' — SC UI Runtime';
-document.getElementById('interface-id').textContent = 'interface_id: ' + INTERFACE;
+document.title = (INTERFACE || 'SC UI Runtime') + ' — SC UI Runtime';
+document.getElementById('interface-id').textContent = 'interface_id: ' + (INTERFACE || 'не задан');
 
-pollRuntime();
-refresh().catch(error => {
+if (!INTERFACE) {
   document.getElementById('health').classList.add('offline');
-  feedback('Не удалось загрузить интерфейс ' + INTERFACE + ': ' + error.message);
-});
+  feedback('Не задан interface_id. Откройте страницу с параметром ?interface_id=<id> из SC-модели.');
+} else {
+  pollRuntime();
+  refresh().catch(error => {
+    document.getElementById('health').classList.add('offline');
+    feedback('Не удалось загрузить интерфейс ' + INTERFACE + ': ' + error.message);
+  });
+}
