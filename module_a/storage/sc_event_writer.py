@@ -15,6 +15,7 @@ EVENT_TYPE_TO_CONCEPT = {
     EventType.FOCUS: "concept_focus_event",
     EventType.BLUR: "concept_blur_event",
     EventType.MANUAL_OVERRIDE: "concept_manual_override_event",
+    EventType.UI_INTERACTION: "concept_ui_interaction_event",
     EventType.TIME_SPENT: "concept_time_spent_event",
     EventType.HINT_HIDE: "concept_interaction_event",
 }
