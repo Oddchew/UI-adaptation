@@ -219,7 +219,16 @@ class ScUiModelAdapter:
                         properties=len(props),
                         duration_ms=int((time.monotonic() - component_started) * 1000),
                     )
-                    components.append({'id': identifier, 'typeId': type_id, 'props': props})
+                    component = {'id': identifier, 'typeId': type_id, 'props': props}
+                    semantic_roles = self._relations(node, 'nrel_ui_semantic_role')
+                    if len(semantic_roles) > 1:
+                        raise ScAmbiguousModel('component has multiple semantic roles')
+                    if semantic_roles:
+                        role_id = self._id(semantic_roles[0])
+                        if not role_id:
+                            raise ScAmbiguousModel('component has an empty semantic role')
+                        component['semanticRole'] = role_id
+                    components.append(component)
                     addresses.append((node, identifier))
                 links = []
                 # contains / input_target / output_target (catalog link kinds)
