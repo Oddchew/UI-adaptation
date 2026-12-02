@@ -224,12 +224,12 @@ concept_event_processing_status_recorded
 // 3. ДЕМОНСТРАЦИОННЫЕ ПРАВИЛА (основной runtime читает эти SC-графы)
 // -----------------------------------------------------------------------------
 
-// Быстрый показ полного контура: выбор кнопки входа меняет её цвет в SC.
+// Быстрый показ полного контура: нажатие кнопки входа меняет её цвет в SC.
 // Правило ограничено ex_login и не влияет на остальные интерфейсы.
 rule_R_demo_login_primary_action
 <- concept_adaptation_rule;;
 rule_R_demo_login_primary_action => nrel_rule_id: [R_demo_login_primary_action];;
-rule_R_demo_login_primary_action => nrel_rule_description: [Подсветить основное действие после выбора в редакторе];;
+rule_R_demo_login_primary_action => nrel_rule_description: [Подсветить основное действие после нажатия в HTML];;
 rule_R_demo_login_primary_action => nrel_rule_priority: [0];;
 rule_R_demo_login_primary_action => nrel_rule_enabled: [true];;
 rule_R_demo_login_primary_action => nrel_rule_has_trigger: rule_R_demo_login_primary_action_trigger;;
@@ -241,7 +241,7 @@ rule_R_demo_login_primary_action_trigger => nrel_trigger_kind: concept_trigger_k
 rule_R_demo_login_primary_action_trigger => nrel_trigger_event_type: concept_ui_interaction_event;;
 rule_R_demo_login_primary_action_trigger => nrel_trigger_interface_id: [ex_login];;
 rule_R_demo_login_primary_action_trigger => nrel_trigger_element_id: [ex_login_cmp_10];;
-rule_R_demo_login_primary_action_trigger => nrel_trigger_action_id: [select_component];;
+rule_R_demo_login_primary_action_trigger => nrel_trigger_action_id: [auth_submit];;
 rule_R_demo_login_primary_action_trigger => nrel_trigger_threshold: [1];;
 rule_R_demo_login_primary_action_trigger => nrel_trigger_op: concept_compare_op_gte;;
 
