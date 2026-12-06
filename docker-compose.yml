@@ -5,7 +5,7 @@ services:
       context: ./upstream/ostis-example-app
       dockerfile: Dockerfile.ui-adaptation
       additional_contexts:
-        ostis-ui: ./upstream/ostis-ui-build-context
+        ostis-ui: ./upstream/ostis-ui-upstream-build-context
     restart: unless-stopped
     ports:
       - "127.0.0.1:8090:8090"
@@ -55,6 +55,48 @@ services:
       MODULE_C_USE_HTML_TRANSLATOR: "1"
       MODULE_B_USE_SC: "1"
       MODULE_B_REFRESH_RULES_ON_EVENT: "0"
+      UI_ADAPTATION_NATIVE_ACTIONS: >-
+        {
+          "auth_submit": {
+            "interface_id": "ex_login",
+            "element_id": "ex_login_cmp_10"
+          },
+          "auth_guest": {
+            "interface_id": "ex_login",
+            "element_id": "ex_login_cmp_11"
+          },
+          "demo_contrast_on": {
+            "interface_id": "ex_login",
+            "element_id": "ex_login_demo_contrast_on"
+          },
+          "demo_contrast_off": {
+            "interface_id": "ex_login",
+            "element_id": "ex_login_demo_contrast_off"
+          },
+          "demo_login_error": {
+            "interface_id": "ex_login",
+            "element_id": "ex_login_demo_error",
+            "event_type": "error",
+            "error_code": "demo_invalid_credentials"
+          },
+          "demo_login_error_reset": {
+            "interface_id": "ex_login",
+            "element_id": "ex_login_demo_error_reset",
+            "reset_session": true
+          },
+          "demo_code_request": {
+            "interface_id": "ex_login",
+            "element_id": "ex_login_demo_request"
+          },
+          "demo_code_confirm": {
+            "interface_id": "ex_login",
+            "element_id": "ex_login_demo_confirm"
+          },
+          "demo_code_reset": {
+            "interface_id": "ex_login",
+            "element_id": "ex_login_demo_sequence_reset"
+          }
+        }
       MODULE_C_ALLOW_SHARED_SESSION_MODEL: "1"
       SC_REQUIRE: "1"
       SC_CONNECT_RETRIES: "20"
@@ -72,8 +114,10 @@ services:
   editor:
     image: ostis-ui-adaptation/editor:local
     build:
-      context: ./upstream/ostis-ui-editor
-      dockerfile: Dockerfile.ui-adaptation
+      context: .
+      dockerfile: docker/Dockerfile.editor
+      additional_contexts:
+        editor-source: ./upstream/ostis-ui-editor-upstream
     restart: unless-stopped
     ports:
       - "127.0.0.1:5173:5173"

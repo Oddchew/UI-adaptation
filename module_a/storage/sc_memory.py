@@ -447,24 +447,98 @@ class ScMemoryStorage(IStorage):
                 return None
         return value
 
-    def _graph_event_to_model(self, event_node: Any) -> InteractionEvent:
-        event_id = self._event_relation(event_node, "nrel_event_id")
-        user_id = self._event_relation(event_node, "nrel_event_user")
-        interface_id = self._event_relation(event_node, "nrel_event_interface")
-        timestamp = self._event_relation(event_node, "nrel_event_timestamp")
-        event_type_value = self._event_relation(event_node, "nrel_event_type") or EventType.UI_INTERACTION.value
+    _EVENT_TEXT_RELATIONS = (
+        "nrel_event_id",
+        "nrel_event_user",
+        "nrel_event_interface",
+        "nrel_event_timestamp",
+        "nrel_event_type",
+        "nrel_changed_property",
+        "nrel_event_sequence_index",
+        "nrel_event_session",
+        "nrel_event_element",
+        "nrel_event_label",
+        "nrel_event_element_type",
+        "nrel_event_region",
+        "nrel_error_code",
+        "nrel_error_severity",
+        "nrel_event_message",
+        "nrel_help_type",
+        "nrel_duration_ms",
+        "nrel_action_id",
+        "nrel_old_value",
+        "nrel_new_value",
+        "nrel_event_target_interface",
+        "nrel_event_target_element",
+        "nrel_event_target_scope",
+        "nrel_event_target_label",
+    )
+
+    def _read_event_text(self, event_nodes: list) -> dict:
+        from sc_client.client import get_link_content, search_by_template
+        from sc_client.constants import sc_type
+        from sc_client.models import ScTemplate
+
+        fields = {self._keynode(name).value: name for name in self._EVENT_TEXT_RELATIONS}
+        fields_by_node = {node.value: {} for node in event_nodes}
+        if not fields_by_node:
+            return fields_by_node
+        template = ScTemplate()
+        template.triple(
+            self._keynode("concept_interaction_event"),
+            sc_type.VAR_PERM_POS_ARC,
+            sc_type.VAR_NODE >> "_event",
+        )
+        template.quintuple(
+            "_event", sc_type.VAR_COMMON_ARC, sc_type.VAR_NODE_LINK >> "_link",
+            sc_type.VAR_PERM_POS_ARC, sc_type.VAR_NODE >> "_relation",
+        )
+        links = []
+        for row in search_by_template(template):
+            owner = row.get("_event").value
+            field = fields.get(row.get("_relation").value)
+            if owner in fields_by_node and field:
+                links.append((owner, field, row.get("_link")))
+        for start in range(0, len(links), 256):
+            batch = links[start:start + 256]
+            contents = get_link_content(*(link for _, _, link in batch))
+            values = (
+                [str(content.data) if content else None for content in contents]
+                if len(contents) == len(batch)
+                else [self._get_link_data(link) for _, _, link in batch]
+            )
+            for (owner, field, _), value in zip(batch, values):
+                if value is None:
+                    continue
+                props = fields_by_node[owner]
+                if field in props:
+                    raise RuntimeError(f"ambiguous SC event relation: {field}")
+                props[field] = value
+        return fields_by_node
+
+    def _graph_event_to_model(self, event_node: Any, event_text: dict | None = None) -> InteractionEvent:
+        def read_relation(node, name):
+            if event_text is not None and node.value in event_text:
+                return event_text[node.value].get(name)
+            return self._event_relation(node, name)
+
+        event_id = read_relation(event_node, "nrel_event_id")
+        user_id = read_relation(event_node, "nrel_event_user")
+        interface_id = read_relation(event_node, "nrel_event_interface")
+        timestamp = read_relation(event_node, "nrel_event_timestamp")
+        event_type_value = read_relation(event_node, "nrel_event_type") or EventType.UI_INTERACTION.value
         try:
             event_type = EventType(event_type_value)
         except ValueError:
             event_type = EventType.UI_INTERACTION
-        property_name = self._event_relation(event_node, "nrel_changed_property")
+        property_name = read_relation(event_node, "nrel_changed_property")
         previous_node = self._event_related_node(event_node, "nrel_event_previous")
         previous_event_id = (
-            self._event_relation(previous_node, "nrel_event_id")
+            read_relation(previous_node, "nrel_event_id")
             if previous_node is not None
             else None
         )
-        sequence_value = self._event_relation(event_node, "nrel_event_sequence_index")
+        sequence_value = read_relation(event_node, "nrel_event_sequence_index")
         try:
             sequence_index = int(sequence_value) if sequence_value is not None else None
         except ValueError:
@@ -475,36 +549,36 @@ class ScMemoryStorage(IStorage):
             interface_id=interface_id or "",
             event_type=event_type,
             timestamp=timestamp or "",
-            session_id=self._event_relation(event_node, "nrel_event_session"),
+            session_id=read_relation(event_node, "nrel_event_session"),
             sequence_index=sequence_index,
             previous_event_id=previous_event_id,
-            element_id=self._event_relation(event_node, "nrel_event_element"),
-            element_label=self._event_relation(event_node, "nrel_event_label"),
-            element_type=self._event_relation(event_node, "nrel_event_element_type"),
-            region=self._event_relation(event_node, "nrel_event_region"),
-            error_code=self._event_relation(event_node, "nrel_error_code"),
-            severity=self._event_relation(event_node, "nrel_error_severity"),
-            message=self._event_relation(event_node, "nrel_event_message"),
-            help_type=self._event_relation(event_node, "nrel_help_type"),
+            element_id=read_relation(event_node, "nrel_event_element"),
+            element_label=read_relation(event_node, "nrel_event_label"),
+            element_type=read_relation(event_node, "nrel_event_element_type"),
+            region=read_relation(event_node, "nrel_event_region"),
+            error_code=read_relation(event_node, "nrel_error_code"),
+            severity=read_relation(event_node, "nrel_error_severity"),
+            message=read_relation(event_node, "nrel_event_message"),
+            help_type=read_relation(event_node, "nrel_help_type"),
             duration_ms=self._event_value(
-                self._event_relation(event_node, "nrel_duration_ms"), "duration_ms"
+                read_relation(event_node, "nrel_duration_ms"), "duration_ms"
             ),
-            action_id=self._event_relation(event_node, "nrel_action_id"),
+            action_id=read_relation(event_node, "nrel_action_id"),
             property=property_name,
             old_value=self._event_value(
-                self._event_relation(event_node, "nrel_old_value"), property_name
+                read_relation(event_node, "nrel_old_value"), property_name
             ),
             new_value=self._event_value(
-                self._event_relation(event_node, "nrel_new_value"), property_name
+                read_relation(event_node, "nrel_new_value"), property_name
             ),
-            target_interface_id=self._event_relation(
+            target_interface_id=read_relation(
                 event_node, "nrel_event_target_interface"
             ),
-            target_element_id=self._event_relation(
+            target_element_id=read_relation(
                 event_node, "nrel_event_target_element"
             ),
-            target_scope=self._event_relation(event_node, "nrel_event_target_scope"),
-            target_label=self._event_relation(event_node, "nrel_event_target_label"),
+            target_scope=read_relation(event_node, "nrel_event_target_scope"),
+            target_label=read_relation(event_node, "nrel_event_target_label"),
         )
 
     def _create_object_relation(self, owner: Any, relation: str, target: Any) -> None:
@@ -619,6 +693,9 @@ class ScMemoryStorage(IStorage):
 
         event_node = self._find_graph_event_by_id(event.id)
         if event_node is None:
+            previous_node = None
+            if event.previous_event_id:
+                previous_node = self._find_graph_event_by_id(event.previous_event_id)
             construction = ScConstruction()
             construction.generate_node(sc_type.CONST_NODE)
             generated = generate_elements(construction)
@@ -677,6 +754,9 @@ class ScMemoryStorage(IStorage):
                             f"SC event field {relation} must be a scalar, not {type(value).__name__}"
                         )
                     self._create_semantic_relation(event_node, relation, str(value))
+            if previous_node is not None:
+                self._create_object_relation(event_node, "nrel_event_previous", previous_node)
+                self._create_object_relation(previous_node, "nrel_event_next", event_node)
             self._set_graph_event_status(event_node, status or "recorded")
             if status == "pending":
                 self._queue_add(event_node)
@@ -816,11 +896,13 @@ class ScMemoryStorage(IStorage):
     ) -> list[InteractionEvent]:
         self._ensure()
         try:
+            nodes = self._event_nodes_in_class("concept_interaction_event")
+            event_text = self._read_event_text(nodes)
             events = [
-                self._graph_event_to_model(node)
-                for node in self._event_nodes_in_class("concept_interaction_event")
+                self._graph_event_to_model(node, event_text)
+                for node in nodes
+                if (event_text[node.value].get("nrel_event_user") or "anonymous") == user_id
             ]
-            events = [event for event in events if event.user_id == user_id]
             if from_ts:
                 events = [event for event in events if event.timestamp >= from_ts]
             if to_ts:

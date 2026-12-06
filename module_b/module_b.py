@@ -197,7 +197,7 @@ class ModuleB:
                 and bool(rule.trigger.action_id)
             )
             or (
-                rule.trigger.kind.value == "event_pattern"
+                rule.trigger.kind.value in {"event_pattern", "event_sequence"}
                 and rule.trigger.threshold >= 1
             )
             for rule in matched_rules

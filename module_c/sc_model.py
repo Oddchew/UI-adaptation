@@ -158,19 +158,91 @@ class ScUiModelAdapter:
         link = rows[0].get('_value')
         return _decode_value(key, self._content(link)), link
 
+    def _component_properties(self, node, type_id: str) -> dict:
+        from sc_client.client import get_link_content, search_by_template
+        from sc_client.constants import sc_type
+        from sc_client.models import ScTemplate
+
+        classes = {
+            self._key('concept_ui_' + key).value: key
+            for key in PROPERTY_TYPES
+            if key != 'action_id' or component_allows_action_id(type_id)
+        }
+        template = ScTemplate()
+        template.triple(sc_type.VAR_NODE >> '_class', sc_type.VAR_PERM_POS_ARC,
+                        sc_type.VAR_NODE >> '_prop')
+        template.triple('_prop', sc_type.VAR_PERM_POS_ARC, node)
+        template.quintuple('_prop', sc_type.VAR_COMMON_ARC,
+                           sc_type.VAR_NODE_LINK >> '_value', sc_type.VAR_PERM_POS_ARC,
+                           self._key('nrel_ui_value'))
+        links = {}
+        for row in search_by_template(template):
+            key = classes.get(row.get('_class').value)
+            if key is not None:
+                if key in links:
+                    raise ScAmbiguousModel(f'property ambiguous: {key}')
+                links[key] = row.get('_value')
+        if not links:
+            return {}
+        contents = get_link_content(*links.values())
+        if len(contents) != len(links):
+            return {key: _decode_value(key, self._content(link)) for key, link in links.items()}
+        return {
+            key: _decode_value(key, str(content.data))
+            for key, content in zip(links, contents)
+        }
+
     def _component_type(self, node) -> str:
         from sc_client.client import search_by_template
         from sc_client.constants import sc_type
         from sc_client.models import ScTemplate
-        matches = []
-        for type_id in COMPONENT_TYPES:
-            template = ScTemplate()
-            template.triple(self._key('concept_ui_' + type_id), sc_type.VAR_PERM_POS_ARC, node)
-            if search_by_template(template):
-                matches.append(type_id)
+        classes = {
+            self._key('concept_ui_' + type_id).value: type_id
+            for type_id in COMPONENT_TYPES
+        }
+        template = ScTemplate()
+        template.triple(sc_type.VAR_NODE >> '_class', sc_type.VAR_PERM_POS_ARC, node)
+        matches = list({
+            classes[row.get('_class').value]
+            for row in search_by_template(template)
+            if row.get('_class').value in classes
+        })
         if len(matches) != 1:
             raise ScAmbiguousModel('component has no unique UI type')
         return matches[0]
+
+    def _model_links(self, interface, addresses) -> list[dict]:
+        from sc_client.client import search_by_template
+        from sc_client.constants import sc_type
+        from sc_client.models import ScTemplate
+
+        ids_by_address = {node.value: identifier for node, identifier in addresses}
+        membership = self._key('nrel_ui_has_component')
+        links = []
+        for kind, relation in SC_NREL_FOR_LINK_KIND.items():
+            template = ScTemplate()
+            template.quintuple(interface, sc_type.VAR_COMMON_ARC,
+                               sc_type.VAR_NODE >> '_source',
+                               sc_type.VAR_PERM_POS_ARC, membership)
+            template.quintuple('_source', sc_type.VAR_COMMON_ARC,
+                               sc_type.VAR_NODE >> '_target',
+                               sc_type.VAR_PERM_POS_ARC, self._key(relation))
+            by_source = {}
+            for row in search_by_template(template):
+                source = row.get('_source').value
+                target = ids_by_address.get(row.get('_target').value)
+                if target is None:
+                    raise ScAmbiguousModel(f'{kind} target is outside interface or ambiguous')
+                by_source.setdefault(source, []).append(target)
+            for node, source_id in addresses:
+                for target_id in by_source.get(node.value, ()):
+                    links.append({
+                        'id': f'link_{len(links) + 1}',
+                        'kind': kind,
+                        'sourceId': source_id,
+                        'targetId': target_id,
+                    })
+        return links
 
     async def read_model(self, interface_id: str) -> dict:
         """Read an editor-compatible snapshot. Does not create SC keynodes."""
@@ -205,14 +277,8 @@ class ScUiModelAdapter:
                         raise ScAmbiguousModel('duplicate component ID')
                     ids.add(identifier)
                     type_id = self._component_type(node)
-                    props = {}
                     trace("component_start", index=index, component=identifier, type=type_id)
-                    for key in PROPERTY_TYPES:
-                        if key == 'action_id' and not component_allows_action_id(type_id):
-                            continue
-                        value, _ = self._property(node, key, required=False)
-                        if value is not None:
-                            props[key] = value
+                    props = self._component_properties(node, type_id)
                     trace(
                         "component_done",
                         component=identifier,
@@ -230,24 +296,7 @@ class ScUiModelAdapter:
                         component['semanticRole'] = role_id
                     components.append(component)
                     addresses.append((node, identifier))
-                links = []
-                # contains / input_target / output_target (catalog link kinds)
-                for kind, nrel in SC_NREL_FOR_LINK_KIND.items():
-                    trace("links_start", kind=kind)
-                    for parent, parent_id in addresses:
-                        for child in self._relations(parent, nrel):
-                            matches = [identifier for addr, identifier in addresses if addr == child]
-                            if len(matches) != 1:
-                                raise ScAmbiguousModel(
-                                    f'{kind} target is outside interface or ambiguous'
-                                )
-                            links.append({
-                                'id': f'link_{len(links) + 1}',
-                                'kind': kind,
-                                'sourceId': parent_id,
-                                'targetId': matches[0],
-                            })
-                    trace("links_done", kind=kind)
+                links = self._model_links(interface, addresses)
                 title, _ = self._property(interface, 'name', required=False)
                 trace("model_done", components=len(components), links=len(links))
                 return {'id': interface_id, 'title': title or interface_id,

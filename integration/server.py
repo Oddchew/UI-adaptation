@@ -70,6 +70,7 @@ from module_b import ModuleB  # noqa: E402
 from module_c import ModuleC, SQLiteRepository, default_model, display_state
 from module_c.model import model_fingerprint
 from integration.sc_event_agent import ScEventTriggerAgent
+from integration.native_ui_actions import watch_native_actions
 
 PORT = int(os.environ.get("MODULE_A_PORT", "8765"))
 HOST = os.environ.get("MODULE_A_HOST", "127.0.0.1")
@@ -111,6 +112,7 @@ _ready = False
 _sc_ok = False
 _sc_c_ok = False
 _sc_trigger_agent: Optional[ScEventTriggerAgent] = None
+_native_action_task: Optional[asyncio.Task] = None
 _interface_sync_locks: dict[str, asyncio.Lock] = {}
 _interface_revisions: dict[str, int] = {}
 
@@ -149,7 +151,7 @@ def _run(coro):
 
 async def _bootstrap() -> None:
     global _module_a, _module_b, _module_c, _ready, _sc_ok, _sc_c_ok
-    global _runtime, _browser, _repository, _sc_trigger_agent
+    global _runtime, _browser, _repository, _sc_trigger_agent, _native_action_task
 
     if USE_SC_HTML_TRANSLATOR and not USE_SC_C:
         raise RuntimeError(
@@ -330,6 +332,12 @@ async def _bootstrap() -> None:
         await _sc_trigger_agent.start()
         mode = "SC" if _sc_ok else "local-fallback"
         print(f"[sc-agent] polling event trigger queue ({mode})")
+        native_routes = json.loads(os.environ.get("UI_ADAPTATION_NATIVE_ACTIONS", "{}"))
+        if _sc_ok and native_routes:
+            _native_action_task = asyncio.create_task(
+                watch_native_actions(native_routes, storage_for_agent.enqueue_trigger_event),
+                name="native-ui-actions",
+            )
 
     _ready = True
     print("[module-a] ready (SC pipeline)" if _sc_ok else "[module-a] ready")

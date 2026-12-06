@@ -33,16 +33,17 @@ FROM devdeps AS builder
 COPY . .
 RUN --mount=type=cache,target=/ccache/ cmake --preset release-conan && cmake --build --preset release
 
-# Build the archive's HTML translator against the same sc-machine dependencies,
+# Build the HTML translator against the same sc-machine dependencies,
 # then install its shared library into the extension directory copied below.
 COPY --from=ostis-ui . /ostis-ui
 WORKDIR /ostis-ui
 RUN conan install . -s build_type=Release -s compiler.cppstd=17 -s '&:compiler.cppstd=20' --build=missing
 RUN --mount=type=cache,target=/ccache/ \
     cmake --preset release-conan && \
-    cmake --build --preset release --parallel 2 && \
-    install -D build/Release/lib/libostis-ui-html-translator.so \
-      /example-app/build/Release/extensions/libostis-ui-html-translator.so
+    cmake --build --preset release --parallel 2 --target ostis-ui-interface-translator && \
+    install -D build/Release/lib/libostis-ui-interface-translator.so \
+      /example-app/build/Release/extensions/libostis-ui-interface-translator.so && \
+    install -D build/Release/lib/libhtml-translator.so /example-app/install/sc-machine/lib/libhtml-translator.so
 
 WORKDIR /example-app
 

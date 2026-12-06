@@ -101,12 +101,13 @@ def _event_matches_pattern(event: Any, trigger: Any) -> bool:
     return True
 
 
-def _match_event_sequence(pkg: PackageAtoB, sequence: list[Any]) -> list[Any]:
+def _match_event_sequence(pkg: PackageAtoB, sequence: list[Any], *, latest_only: bool = False) -> list[Any]:
     """Return the latest contiguous chain matching the SC `previous` links."""
     if len(sequence) < 2:
         return []
     by_id = {event.id: event for event in pkg.interaction_events}
-    for terminal in reversed(pkg.interaction_events):
+    terminals = pkg.interaction_events[-1:] if latest_only else pkg.interaction_events
+    for terminal in reversed(terminals):
         if not _event_matches_pattern(terminal, sequence[-1]):
             continue
         chain = [terminal]
@@ -206,7 +207,7 @@ def _metric(pkg: PackageAtoB, rule: AdaptationRule) -> tuple[float, list[str]]:
         return float(len(evs)), [e.id for e in evs]
 
     if tr.kind == TriggerKind.EVENT_SEQUENCE:
-        matched = _match_event_sequence(pkg, tr.sequence)
+        matched = _match_event_sequence(pkg, tr.sequence, latest_only=rule.repeatable)
         return (1.0 if matched else 0.0), [event.id for event in matched]
 
     if tr.kind == TriggerKind.ALWAYS:
@@ -224,7 +225,7 @@ def _event_for_target(pkg: PackageAtoB, rule: AdaptationRule) -> Any | None:
             if _event_matches_pattern(event, trigger)
         ]
     elif trigger.kind == TriggerKind.EVENT_SEQUENCE:
-        candidates = _match_event_sequence(pkg, trigger.sequence)
+        candidates = _match_event_sequence(pkg, trigger.sequence, latest_only=rule.repeatable)
     else:
         candidates = list(_events(
             pkg,

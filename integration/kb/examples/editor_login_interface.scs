@@ -1715,3 +1715,1223 @@ ex_login_cmp_1 => nrel_ui_contains: ex_login_cmp_9;;
 ex_login_cmp_1 => nrel_ui_contains: ex_login_cmp_10;;
 ex_login_cmp_1 => nrel_ui_contains: ex_login_cmp_11;;
 ex_login_cmp_1 => nrel_ui_contains: ex_login_cmp_12;;
+
+// Stand-alone controls for the adaptation rules demo.
+
+ex_login_demo_panel <- concept_ui_window;;
+
+ex_login_demo_panel => nrel_ui_id: [ex_login_demo_panel];;
+
+ex_login_demo_panel_name <- concept_ui_name;
+=> nrel_ui_value: [Демонстрация правил адаптации];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_x <- concept_ui_x;
+=> nrel_ui_value: [520];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_y <- concept_ui_y;
+=> nrel_ui_value: [40];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_width <- concept_ui_width;
+=> nrel_ui_value: [470];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_height <- concept_ui_height;
+=> nrel_ui_value: [500];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_order <- concept_ui_order;
+=> nrel_ui_value: [20];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_visible <- concept_ui_visible;
+=> nrel_ui_value: [true];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_enabled <- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_opacity <- concept_ui_opacity;
+=> nrel_ui_value: [1];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_background_color <- concept_ui_background_color;
+=> nrel_ui_value: [#eef3f8];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_color <- concept_ui_color;
+=> nrel_ui_value: [#162338];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_border_color <- concept_ui_border_color;
+=> nrel_ui_value: [#b8c5d6];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_border_width <- concept_ui_border_width;
+=> nrel_ui_value: [0];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_border_style <- concept_ui_border_style;
+=> nrel_ui_value: [none];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_corner_radius <- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_font_size <- concept_ui_font_size;
+=> nrel_ui_value: [16];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_font_weight <- concept_ui_font_weight;
+=> nrel_ui_value: [normal];
+-> ex_login_demo_panel;;
+
+ex_login_demo_panel_text_align <- concept_ui_text_align;
+=> nrel_ui_value: [center];
+-> ex_login_demo_panel;;
+
+ex_login => nrel_ui_has_component: ex_login_demo_panel;;
+
+ex_login => nrel_ui_contains: ex_login_demo_panel;;
+
+ex_login_demo_title <- concept_ui_text;;
+
+ex_login_demo_title => nrel_ui_id: [ex_login_demo_title];;
+
+ex_login_demo_title_name <- concept_ui_name;
+=> nrel_ui_value: [Как интерфейс адаптируется];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_x <- concept_ui_x;
+=> nrel_ui_value: [545];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_y <- concept_ui_y;
+=> nrel_ui_value: [60];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_width <- concept_ui_width;
+=> nrel_ui_value: [420];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_height <- concept_ui_height;
+=> nrel_ui_value: [32];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_order <- concept_ui_order;
+=> nrel_ui_value: [21];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_visible <- concept_ui_visible;
+=> nrel_ui_value: [true];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_enabled <- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_opacity <- concept_ui_opacity;
+=> nrel_ui_value: [1];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_background_color <- concept_ui_background_color;
+=> nrel_ui_value: [transparent];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_color <- concept_ui_color;
+=> nrel_ui_value: [#162338];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_border_color <- concept_ui_border_color;
+=> nrel_ui_value: [#b8c5d6];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_border_width <- concept_ui_border_width;
+=> nrel_ui_value: [0];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_border_style <- concept_ui_border_style;
+=> nrel_ui_value: [none];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_corner_radius <- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_font_size <- concept_ui_font_size;
+=> nrel_ui_value: [23];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_font_weight <- concept_ui_font_weight;
+=> nrel_ui_value: [bold];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_text_align <- concept_ui_text_align;
+=> nrel_ui_value: [left];
+-> ex_login_demo_title;;
+
+ex_login_demo_title_text_value <- concept_ui_text_value;
+=> nrel_ui_value: [Как интерфейс адаптируется];
+-> ex_login_demo_title;;
+
+ex_login => nrel_ui_has_component: ex_login_demo_title;;
+
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_title;;
+
+ex_login_demo_contrast_label <- concept_ui_text;;
+
+ex_login_demo_contrast_label => nrel_ui_id: [ex_login_demo_contrast_label];;
+
+ui_role_demo_contrast_text <- concept_ui_semantic_role;;
+
+ui_role_demo_contrast_text => nrel_ui_id: [demo_contrast_text];;
+
+ex_login_demo_contrast_label => nrel_ui_semantic_role: ui_role_demo_contrast_text;;
+
+ex_login_demo_contrast_label_name <- concept_ui_name;
+=> nrel_ui_value: [Контраст текста меняется по одному нажатию];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_x <- concept_ui_x;
+=> nrel_ui_value: [545];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_y <- concept_ui_y;
+=> nrel_ui_value: [111];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_width <- concept_ui_width;
+=> nrel_ui_value: [420];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_height <- concept_ui_height;
+=> nrel_ui_value: [35];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_order <- concept_ui_order;
+=> nrel_ui_value: [22];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_visible <- concept_ui_visible;
+=> nrel_ui_value: [true];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_enabled <- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_opacity <- concept_ui_opacity;
+=> nrel_ui_value: [1];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_background_color <- concept_ui_background_color;
+=> nrel_ui_value: [transparent];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_color <- concept_ui_color;
+=> nrel_ui_value: [#64748b];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_border_color <- concept_ui_border_color;
+=> nrel_ui_value: [#b8c5d6];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_border_width <- concept_ui_border_width;
+=> nrel_ui_value: [0];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_border_style <- concept_ui_border_style;
+=> nrel_ui_value: [none];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_corner_radius <- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_font_size <- concept_ui_font_size;
+=> nrel_ui_value: [16];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_font_weight <- concept_ui_font_weight;
+=> nrel_ui_value: [normal];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_text_align <- concept_ui_text_align;
+=> nrel_ui_value: [left];
+-> ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_label_text_value <- concept_ui_text_value;
+=> nrel_ui_value: [Контраст текста меняется по одному нажатию];
+-> ex_login_demo_contrast_label;;
+
+ex_login => nrel_ui_has_component: ex_login_demo_contrast_label;;
+
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_contrast_label;;
+
+ex_login_demo_contrast_on <- concept_ui_button;;
+
+ex_login_demo_contrast_on => nrel_ui_id: [ex_login_demo_contrast_on];;
+
+ex_login_demo_contrast_on_name <- concept_ui_name;
+=> nrel_ui_value: [Повысить контраст];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_x <- concept_ui_x;
+=> nrel_ui_value: [545];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_y <- concept_ui_y;
+=> nrel_ui_value: [150];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_width <- concept_ui_width;
+=> nrel_ui_value: [185];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_height <- concept_ui_height;
+=> nrel_ui_value: [37];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_order <- concept_ui_order;
+=> nrel_ui_value: [23];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_visible <- concept_ui_visible;
+=> nrel_ui_value: [true];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_enabled <- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_opacity <- concept_ui_opacity;
+=> nrel_ui_value: [1];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_background_color <- concept_ui_background_color;
+=> nrel_ui_value: [#d7e4f2];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_color <- concept_ui_color;
+=> nrel_ui_value: [#162338];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_border_color <- concept_ui_border_color;
+=> nrel_ui_value: [#b8c5d6];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_border_width <- concept_ui_border_width;
+=> nrel_ui_value: [0];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_border_style <- concept_ui_border_style;
+=> nrel_ui_value: [none];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_corner_radius <- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_font_size <- concept_ui_font_size;
+=> nrel_ui_value: [16];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_font_weight <- concept_ui_font_weight;
+=> nrel_ui_value: [normal];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_text_align <- concept_ui_text_align;
+=> nrel_ui_value: [center];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_text_value <- concept_ui_text_value;
+=> nrel_ui_value: [Повысить контраст];
+-> ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_on_action_id <- concept_ui_action_id;
+=> nrel_ui_value: [demo_contrast_on];
+-> ex_login_demo_contrast_on;;
+
+ex_login => nrel_ui_has_component: ex_login_demo_contrast_on;;
+
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_contrast_on;;
+
+ex_login_demo_contrast_off <- concept_ui_button;;
+
+ex_login_demo_contrast_off => nrel_ui_id: [ex_login_demo_contrast_off];;
+
+ex_login_demo_contrast_off_name <- concept_ui_name;
+=> nrel_ui_value: [Обычный контраст];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_x <- concept_ui_x;
+=> nrel_ui_value: [742];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_y <- concept_ui_y;
+=> nrel_ui_value: [150];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_width <- concept_ui_width;
+=> nrel_ui_value: [213];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_height <- concept_ui_height;
+=> nrel_ui_value: [37];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_order <- concept_ui_order;
+=> nrel_ui_value: [24];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_visible <- concept_ui_visible;
+=> nrel_ui_value: [true];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_enabled <- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_opacity <- concept_ui_opacity;
+=> nrel_ui_value: [1];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_background_color <- concept_ui_background_color;
+=> nrel_ui_value: [#d7e4f2];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_color <- concept_ui_color;
+=> nrel_ui_value: [#162338];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_border_color <- concept_ui_border_color;
+=> nrel_ui_value: [#b8c5d6];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_border_width <- concept_ui_border_width;
+=> nrel_ui_value: [0];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_border_style <- concept_ui_border_style;
+=> nrel_ui_value: [none];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_corner_radius <- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_font_size <- concept_ui_font_size;
+=> nrel_ui_value: [16];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_font_weight <- concept_ui_font_weight;
+=> nrel_ui_value: [normal];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_text_align <- concept_ui_text_align;
+=> nrel_ui_value: [center];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_text_value <- concept_ui_text_value;
+=> nrel_ui_value: [Обычный контраст];
+-> ex_login_demo_contrast_off;;
+
+ex_login_demo_contrast_off_action_id <- concept_ui_action_id;
+=> nrel_ui_value: [demo_contrast_off];
+-> ex_login_demo_contrast_off;;
+
+ex_login => nrel_ui_has_component: ex_login_demo_contrast_off;;
+
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_contrast_off;;
+
+ex_login_demo_error_label <- concept_ui_text;;
+
+ex_login_demo_error_label => nrel_ui_id: [ex_login_demo_error_label];;
+
+ex_login_demo_error_label_name <- concept_ui_name;
+=> nrel_ui_value: [Две ошибки раскрывают подсказку];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_x <- concept_ui_x;
+=> nrel_ui_value: [545];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_y <- concept_ui_y;
+=> nrel_ui_value: [211];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_width <- concept_ui_width;
+=> nrel_ui_value: [420];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_height <- concept_ui_height;
+=> nrel_ui_value: [30];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_order <- concept_ui_order;
+=> nrel_ui_value: [25];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_visible <- concept_ui_visible;
+=> nrel_ui_value: [true];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_enabled <- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_opacity <- concept_ui_opacity;
+=> nrel_ui_value: [1];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_background_color <- concept_ui_background_color;
+=> nrel_ui_value: [transparent];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_color <- concept_ui_color;
+=> nrel_ui_value: [#162338];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_border_color <- concept_ui_border_color;
+=> nrel_ui_value: [#b8c5d6];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_border_width <- concept_ui_border_width;
+=> nrel_ui_value: [0];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_border_style <- concept_ui_border_style;
+=> nrel_ui_value: [none];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_corner_radius <- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_font_size <- concept_ui_font_size;
+=> nrel_ui_value: [16];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_font_weight <- concept_ui_font_weight;
+=> nrel_ui_value: [normal];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_text_align <- concept_ui_text_align;
+=> nrel_ui_value: [left];
+-> ex_login_demo_error_label;;
+
+ex_login_demo_error_label_text_value <- concept_ui_text_value;
+=> nrel_ui_value: [Две ошибки раскрывают подсказку];
+-> ex_login_demo_error_label;;
+
+ex_login => nrel_ui_has_component: ex_login_demo_error_label;;
+
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_error_label;;
+
+ex_login_demo_hint <- concept_ui_text;;
+
+ex_login_demo_hint => nrel_ui_id: [ex_login_demo_hint];;
+
+ui_role_demo_login_hint <- concept_ui_semantic_role;;
+
+ui_role_demo_login_hint => nrel_ui_id: [demo_login_hint];;
+
+ex_login_demo_hint => nrel_ui_semantic_role: ui_role_demo_login_hint;;
+
+ex_login_demo_hint_name <- concept_ui_name;
+=> nrel_ui_value: [Подсказка: проверьте раскладку клавиатуры];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_x <- concept_ui_x;
+=> nrel_ui_value: [545];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_y <- concept_ui_y;
+=> nrel_ui_value: [248];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_width <- concept_ui_width;
+=> nrel_ui_value: [420];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_height <- concept_ui_height;
+=> nrel_ui_value: [30];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_order <- concept_ui_order;
+=> nrel_ui_value: [26];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_visible <- concept_ui_visible;
+=> nrel_ui_value: [true];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_enabled <- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_opacity <- concept_ui_opacity;
+=> nrel_ui_value: [0.25];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_background_color <- concept_ui_background_color;
+=> nrel_ui_value: [transparent];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_color <- concept_ui_color;
+=> nrel_ui_value: [#935419];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_border_color <- concept_ui_border_color;
+=> nrel_ui_value: [#b8c5d6];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_border_width <- concept_ui_border_width;
+=> nrel_ui_value: [0];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_border_style <- concept_ui_border_style;
+=> nrel_ui_value: [none];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_corner_radius <- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_font_size <- concept_ui_font_size;
+=> nrel_ui_value: [16];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_font_weight <- concept_ui_font_weight;
+=> nrel_ui_value: [bold];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_text_align <- concept_ui_text_align;
+=> nrel_ui_value: [left];
+-> ex_login_demo_hint;;
+
+ex_login_demo_hint_text_value <- concept_ui_text_value;
+=> nrel_ui_value: [Подсказка: проверьте раскладку клавиатуры];
+-> ex_login_demo_hint;;
+
+ex_login => nrel_ui_has_component: ex_login_demo_hint;;
+
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_hint;;
+
+ex_login_demo_error <- concept_ui_button;;
+
+ex_login_demo_error => nrel_ui_id: [ex_login_demo_error];;
+
+ex_login_demo_error_name <- concept_ui_name;
+=> nrel_ui_value: [Вызвать ошибку];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_x <- concept_ui_x;
+=> nrel_ui_value: [545];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_y <- concept_ui_y;
+=> nrel_ui_value: [290];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_width <- concept_ui_width;
+=> nrel_ui_value: [185];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_height <- concept_ui_height;
+=> nrel_ui_value: [37];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_order <- concept_ui_order;
+=> nrel_ui_value: [27];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_visible <- concept_ui_visible;
+=> nrel_ui_value: [true];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_enabled <- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_opacity <- concept_ui_opacity;
+=> nrel_ui_value: [1];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_background_color <- concept_ui_background_color;
+=> nrel_ui_value: [#ffe2c9];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_color <- concept_ui_color;
+=> nrel_ui_value: [#162338];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_border_color <- concept_ui_border_color;
+=> nrel_ui_value: [#b8c5d6];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_border_width <- concept_ui_border_width;
+=> nrel_ui_value: [0];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_border_style <- concept_ui_border_style;
+=> nrel_ui_value: [none];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_corner_radius <- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_font_size <- concept_ui_font_size;
+=> nrel_ui_value: [16];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_font_weight <- concept_ui_font_weight;
+=> nrel_ui_value: [normal];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_text_align <- concept_ui_text_align;
+=> nrel_ui_value: [center];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_text_value <- concept_ui_text_value;
+=> nrel_ui_value: [Вызвать ошибку];
+-> ex_login_demo_error;;
+
+ex_login_demo_error_action_id <- concept_ui_action_id;
+=> nrel_ui_value: [demo_login_error];
+-> ex_login_demo_error;;
+
+ex_login => nrel_ui_has_component: ex_login_demo_error;;
+
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_error;;
+
+ex_login_demo_error_reset <- concept_ui_button;;
+
+ex_login_demo_error_reset => nrel_ui_id: [ex_login_demo_error_reset];;
+
+ex_login_demo_error_reset_name <- concept_ui_name;
+=> nrel_ui_value: [Сбросить счётчик];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_x <- concept_ui_x;
+=> nrel_ui_value: [742];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_y <- concept_ui_y;
+=> nrel_ui_value: [290];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_width <- concept_ui_width;
+=> nrel_ui_value: [213];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_height <- concept_ui_height;
+=> nrel_ui_value: [37];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_order <- concept_ui_order;
+=> nrel_ui_value: [28];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_visible <- concept_ui_visible;
+=> nrel_ui_value: [true];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_enabled <- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_opacity <- concept_ui_opacity;
+=> nrel_ui_value: [1];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_background_color <- concept_ui_background_color;
+=> nrel_ui_value: [#ffe2c9];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_color <- concept_ui_color;
+=> nrel_ui_value: [#162338];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_border_color <- concept_ui_border_color;
+=> nrel_ui_value: [#b8c5d6];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_border_width <- concept_ui_border_width;
+=> nrel_ui_value: [0];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_border_style <- concept_ui_border_style;
+=> nrel_ui_value: [none];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_corner_radius <- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_font_size <- concept_ui_font_size;
+=> nrel_ui_value: [16];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_font_weight <- concept_ui_font_weight;
+=> nrel_ui_value: [normal];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_text_align <- concept_ui_text_align;
+=> nrel_ui_value: [center];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_text_value <- concept_ui_text_value;
+=> nrel_ui_value: [Сбросить счётчик];
+-> ex_login_demo_error_reset;;
+
+ex_login_demo_error_reset_action_id <- concept_ui_action_id;
+=> nrel_ui_value: [demo_login_error_reset];
+-> ex_login_demo_error_reset;;
+
+ex_login => nrel_ui_has_component: ex_login_demo_error_reset;;
+
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_error_reset;;
+
+ex_login_demo_sequence_label <- concept_ui_text;;
+
+ex_login_demo_sequence_label => nrel_ui_id: [ex_login_demo_sequence_label];;
+
+ex_login_demo_sequence_label_name <- concept_ui_name;
+=> nrel_ui_value: [Порядок важен: сначала запрос, затем код];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_x <- concept_ui_x;
+=> nrel_ui_value: [545];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_y <- concept_ui_y;
+=> nrel_ui_value: [352];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_width <- concept_ui_width;
+=> nrel_ui_value: [420];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_height <- concept_ui_height;
+=> nrel_ui_value: [30];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_order <- concept_ui_order;
+=> nrel_ui_value: [29];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_visible <- concept_ui_visible;
+=> nrel_ui_value: [true];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_enabled <- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_opacity <- concept_ui_opacity;
+=> nrel_ui_value: [1];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_background_color <- concept_ui_background_color;
+=> nrel_ui_value: [transparent];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_color <- concept_ui_color;
+=> nrel_ui_value: [#162338];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_border_color <- concept_ui_border_color;
+=> nrel_ui_value: [#b8c5d6];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_border_width <- concept_ui_border_width;
+=> nrel_ui_value: [0];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_border_style <- concept_ui_border_style;
+=> nrel_ui_value: [none];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_corner_radius <- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_font_size <- concept_ui_font_size;
+=> nrel_ui_value: [16];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_font_weight <- concept_ui_font_weight;
+=> nrel_ui_value: [normal];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_text_align <- concept_ui_text_align;
+=> nrel_ui_value: [left];
+-> ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_label_text_value <- concept_ui_text_value;
+=> nrel_ui_value: [Порядок важен: сначала запрос, затем код];
+-> ex_login_demo_sequence_label;;
+
+ex_login => nrel_ui_has_component: ex_login_demo_sequence_label;;
+
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_sequence_label;;
+
+ex_login_demo_sequence_status <- concept_ui_text;;
+
+ex_login_demo_sequence_status => nrel_ui_id: [ex_login_demo_sequence_status];;
+
+ui_role_demo_login_sequence_status <- concept_ui_semantic_role;;
+
+ui_role_demo_login_sequence_status => nrel_ui_id: [demo_login_sequence_status];;
+
+ex_login_demo_sequence_status => nrel_ui_semantic_role: ui_role_demo_login_sequence_status;;
+
+ex_login_demo_sequence_status_name <- concept_ui_name;
+=> nrel_ui_value: [Проверка второго шага];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_x <- concept_ui_x;
+=> nrel_ui_value: [545];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_y <- concept_ui_y;
+=> nrel_ui_value: [389];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_width <- concept_ui_width;
+=> nrel_ui_value: [420];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_height <- concept_ui_height;
+=> nrel_ui_value: [30];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_order <- concept_ui_order;
+=> nrel_ui_value: [30];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_visible <- concept_ui_visible;
+=> nrel_ui_value: [true];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_enabled <- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_opacity <- concept_ui_opacity;
+=> nrel_ui_value: [1];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_background_color <- concept_ui_background_color;
+=> nrel_ui_value: [#d7e4f2];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_color <- concept_ui_color;
+=> nrel_ui_value: [#162338];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_border_color <- concept_ui_border_color;
+=> nrel_ui_value: [#b8c5d6];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_border_width <- concept_ui_border_width;
+=> nrel_ui_value: [0];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_border_style <- concept_ui_border_style;
+=> nrel_ui_value: [none];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_corner_radius <- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_font_size <- concept_ui_font_size;
+=> nrel_ui_value: [16];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_font_weight <- concept_ui_font_weight;
+=> nrel_ui_value: [bold];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_text_align <- concept_ui_text_align;
+=> nrel_ui_value: [center];
+-> ex_login_demo_sequence_status;;
+
+ex_login_demo_sequence_status_text_value <- concept_ui_text_value;
+=> nrel_ui_value: [Проверка второго шага];
+-> ex_login_demo_sequence_status;;
+
+ex_login => nrel_ui_has_component: ex_login_demo_sequence_status;;
+
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_sequence_status;;
+
+ex_login_demo_request <- concept_ui_button;;
+
+ex_login_demo_request => nrel_ui_id: [ex_login_demo_request];;
+
+ex_login_demo_request_name <- concept_ui_name;
+=> nrel_ui_value: [Запросить код];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_x <- concept_ui_x;
+=> nrel_ui_value: [545];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_y <- concept_ui_y;
+=> nrel_ui_value: [431];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_width <- concept_ui_width;
+=> nrel_ui_value: [132];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_height <- concept_ui_height;
+=> nrel_ui_value: [38];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_order <- concept_ui_order;
+=> nrel_ui_value: [31];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_visible <- concept_ui_visible;
+=> nrel_ui_value: [true];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_enabled <- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_opacity <- concept_ui_opacity;
+=> nrel_ui_value: [1];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_background_color <- concept_ui_background_color;
+=> nrel_ui_value: [#d7e4f2];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_color <- concept_ui_color;
+=> nrel_ui_value: [#162338];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_border_color <- concept_ui_border_color;
+=> nrel_ui_value: [#b8c5d6];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_border_width <- concept_ui_border_width;
+=> nrel_ui_value: [0];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_border_style <- concept_ui_border_style;
+=> nrel_ui_value: [none];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_corner_radius <- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_font_size <- concept_ui_font_size;
+=> nrel_ui_value: [14];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_font_weight <- concept_ui_font_weight;
+=> nrel_ui_value: [normal];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_text_align <- concept_ui_text_align;
+=> nrel_ui_value: [center];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_text_value <- concept_ui_text_value;
+=> nrel_ui_value: [Запросить код];
+-> ex_login_demo_request;;
+
+ex_login_demo_request_action_id <- concept_ui_action_id;
+=> nrel_ui_value: [demo_code_request];
+-> ex_login_demo_request;;
+
+ex_login => nrel_ui_has_component: ex_login_demo_request;;
+
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_request;;
+
+ex_login_demo_confirm <- concept_ui_button;;
+
+ex_login_demo_confirm => nrel_ui_id: [ex_login_demo_confirm];;
+
+ex_login_demo_confirm_name <- concept_ui_name;
+=> nrel_ui_value: [Подтвердить код];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_x <- concept_ui_x;
+=> nrel_ui_value: [686];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_y <- concept_ui_y;
+=> nrel_ui_value: [431];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_width <- concept_ui_width;
+=> nrel_ui_value: [132];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_height <- concept_ui_height;
+=> nrel_ui_value: [38];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_order <- concept_ui_order;
+=> nrel_ui_value: [32];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_visible <- concept_ui_visible;
+=> nrel_ui_value: [true];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_enabled <- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_opacity <- concept_ui_opacity;
+=> nrel_ui_value: [1];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_background_color <- concept_ui_background_color;
+=> nrel_ui_value: [#d7e4f2];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_color <- concept_ui_color;
+=> nrel_ui_value: [#162338];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_border_color <- concept_ui_border_color;
+=> nrel_ui_value: [#b8c5d6];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_border_width <- concept_ui_border_width;
+=> nrel_ui_value: [0];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_border_style <- concept_ui_border_style;
+=> nrel_ui_value: [none];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_corner_radius <- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_font_size <- concept_ui_font_size;
+=> nrel_ui_value: [14];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_font_weight <- concept_ui_font_weight;
+=> nrel_ui_value: [normal];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_text_align <- concept_ui_text_align;
+=> nrel_ui_value: [center];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_text_value <- concept_ui_text_value;
+=> nrel_ui_value: [Подтвердить код];
+-> ex_login_demo_confirm;;
+
+ex_login_demo_confirm_action_id <- concept_ui_action_id;
+=> nrel_ui_value: [demo_code_confirm];
+-> ex_login_demo_confirm;;
+
+ex_login => nrel_ui_has_component: ex_login_demo_confirm;;
+
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_confirm;;
+
+ex_login_demo_sequence_reset <- concept_ui_button;;
+
+ex_login_demo_sequence_reset => nrel_ui_id: [ex_login_demo_sequence_reset];;
+
+ex_login_demo_sequence_reset_name <- concept_ui_name;
+=> nrel_ui_value: [Сбросить шаги];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_x <- concept_ui_x;
+=> nrel_ui_value: [827];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_y <- concept_ui_y;
+=> nrel_ui_value: [431];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_width <- concept_ui_width;
+=> nrel_ui_value: [132];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_height <- concept_ui_height;
+=> nrel_ui_value: [38];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_order <- concept_ui_order;
+=> nrel_ui_value: [33];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_visible <- concept_ui_visible;
+=> nrel_ui_value: [true];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_enabled <- concept_ui_enabled;
+=> nrel_ui_value: [true];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_opacity <- concept_ui_opacity;
+=> nrel_ui_value: [1];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_background_color <- concept_ui_background_color;
+=> nrel_ui_value: [#d7e4f2];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_color <- concept_ui_color;
+=> nrel_ui_value: [#162338];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_border_color <- concept_ui_border_color;
+=> nrel_ui_value: [#b8c5d6];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_border_width <- concept_ui_border_width;
+=> nrel_ui_value: [0];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_border_style <- concept_ui_border_style;
+=> nrel_ui_value: [none];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_corner_radius <- concept_ui_corner_radius;
+=> nrel_ui_value: [8];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_font_size <- concept_ui_font_size;
+=> nrel_ui_value: [14];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_font_weight <- concept_ui_font_weight;
+=> nrel_ui_value: [normal];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_text_align <- concept_ui_text_align;
+=> nrel_ui_value: [center];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_text_value <- concept_ui_text_value;
+=> nrel_ui_value: [Сбросить шаги];
+-> ex_login_demo_sequence_reset;;
+
+ex_login_demo_sequence_reset_action_id <- concept_ui_action_id;
+=> nrel_ui_value: [demo_code_reset];
+-> ex_login_demo_sequence_reset;;
+
+ex_login => nrel_ui_has_component: ex_login_demo_sequence_reset;;
+
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_sequence_reset;;

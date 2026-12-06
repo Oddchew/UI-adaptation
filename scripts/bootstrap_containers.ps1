@@ -56,8 +56,8 @@ function Copy-TranslatorBuildContext([string]$Source, [string]$Destination) {
 
 $repositories = @(
     @{ Name = 'ostis-example-app'; Url = 'https://github.com/ostis-apps/ostis-example-app.git'; Commit = '48218b5b5dba2288b030368f77bd82c3c05d08b5' },
-    @{ Name = 'ostis-ui-editor'; Url = 'https://github.com/vodo4kin/ostis-ui-editor.git'; Commit = '6fbb2e642d18872cc5b3c2dea706d43d813408a6' },
-    @{ Name = 'ostis-ui'; Url = 'https://github.com/Glentas/ostis-ui.git'; Commit = 'cff70b12aeed6db6ecf46e50f34adfa61a942518' }
+    @{ Name = 'ostis-ui-editor-upstream'; Url = 'https://github.com/vodo4kin/ostis-ui-editor.git'; Commit = '827c4dffa8c0dfbb7c063704c58d9744a45b94f4' },
+    @{ Name = 'ostis-ui-upstream'; Url = 'https://github.com/Glentas/ostis-ui.git'; Commit = '8a126d5f5f45d88869a7b804a11a3deb24f88976' }
 )
 
 foreach ($repo in $repositories) {
@@ -103,13 +103,8 @@ if ($scWebApiContent.Contains($scWebApiUnpatched)) {
     throw "Could not apply the SC-Web language serialization fix to $scWebApi"
 }
 
-# Overlay the translator sources from the coursework archive and prepare a
-# clean named Docker build context without the ostis-ui Git history/build tree.
-$uiPath = Join-Path $upstreamRoot 'ostis-ui'
-$translatorOverlay = Join-Path $repoRoot 'integration\translator\ostis-ui'
-Copy-TreeContents $translatorOverlay $uiPath
-
-$translatorBuildContext = Join-Path $upstreamRoot 'ostis-ui-build-context'
+$uiPath = Join-Path $upstreamRoot 'ostis-ui-upstream'
+$translatorBuildContext = Join-Path $upstreamRoot 'ostis-ui-upstream-build-context'
 Copy-TranslatorBuildContext $uiPath $translatorBuildContext
 @('.git', 'build', '.venv', 'cmake-build-*') | Set-Content -LiteralPath (Join-Path $translatorBuildContext '.dockerignore') -Encoding ascii
 
@@ -166,7 +161,7 @@ if (Test-Path -LiteralPath $editorModelUpstream -PathType Container) {
 if (Test-Path -LiteralPath $editorModelOverlay -PathType Container) {
     Copy-TreeContents $editorModelOverlay $editorModelTarget
 } else {
-    $editorModelFallback = Join-Path $upstreamRoot 'ostis-ui-editor\docs\abstract_ui_model.scs'
+    $editorModelFallback = Join-Path $upstreamRoot 'ostis-ui-editor-upstream\docs\abstract_ui_model.scs'
     if (-not (Test-Path -LiteralPath $editorModelFallback -PathType Leaf)) {
         throw "Required UI model sources are missing under $editorModelOverlay"
     }
@@ -179,10 +174,6 @@ if (Test-Path -LiteralPath $loginExample -PathType Leaf) {
     Copy-Item -LiteralPath $loginExample -Destination (Join-Path $demoSources 'examples\editor_login_interface.scs') -Force
 }
 
-$editorPath = Join-Path $upstreamRoot 'ostis-ui-editor'
-& (Join-Path $repoRoot 'scripts\apply_editor_overlay.ps1') -EditorRepository $editorPath
-if ($LASTEXITCODE -ne 0) { throw 'Could not install the UI-adaptation editor overlay' }
-Copy-Item -LiteralPath (Join-Path $repoRoot 'docker\Dockerfile.editor') -Destination (Join-Path $editorPath 'Dockerfile.ui-adaptation') -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'docker\Dockerfile.knowledge-base') -Destination (Join-Path $appPath 'Dockerfile.ui-adaptation') -Force
 
 Write-Host 'Container sources are ready.'

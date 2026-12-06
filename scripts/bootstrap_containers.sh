@@ -23,8 +23,8 @@ copy_tree_contents() {
 
 repositories=(
     "ostis-example-app|https://github.com/ostis-apps/ostis-example-app.git|48218b5b5dba2288b030368f77bd82c3c05d08b5"
-    "ostis-ui-editor|https://github.com/vodo4kin/ostis-ui-editor.git|6fbb2e642d18872cc5b3c2dea706d43d813408a6"
-    "ostis-ui|https://github.com/Glentas/ostis-ui.git|cff70b12aeed6db6ecf46e50f34adfa61a942518"
+    "ostis-ui-editor-upstream|https://github.com/vodo4kin/ostis-ui-editor.git|827c4dffa8c0dfbb7c063704c58d9744a45b94f4"
+    "ostis-ui-upstream|https://github.com/Glentas/ostis-ui.git|8a126d5f5f45d88869a7b804a11a3deb24f88976"
 )
 
 for entry in "${repositories[@]}"; do
@@ -76,12 +76,9 @@ elif patched not in source:
 path.write_text(source, encoding="utf-8")
 PY
 
-OSTIS_UI_PATH="$UPSTREAM_ROOT/ostis-ui"
-copy_tree_contents \
-    "$REPO_ROOT/integration/translator/ostis-ui" \
-    "$OSTIS_UI_PATH"
+OSTIS_UI_PATH="$UPSTREAM_ROOT/ostis-ui-upstream"
 
-TRANSLATOR_BUILD_CONTEXT="$UPSTREAM_ROOT/ostis-ui-build-context"
+TRANSLATOR_BUILD_CONTEXT="$UPSTREAM_ROOT/ostis-ui-upstream-build-context"
 mkdir -p "$TRANSLATOR_BUILD_CONTEXT"
 tar --exclude=.git --exclude=build --exclude=.venv \
     -cf - -C "$OSTIS_UI_PATH" . | tar -xf - -C "$TRANSLATOR_BUILD_CONTEXT"
@@ -157,8 +154,8 @@ if [[ -d "$REPO_ROOT/integration/kb/overlay/ui_editor_model" ]]; then
     copy_tree_contents \
         "$REPO_ROOT/integration/kb/overlay/ui_editor_model" \
         "$EDITOR_MODEL_DIR"
-elif [[ -f "$UPSTREAM_ROOT/ostis-ui-editor/docs/abstract_ui_model.scs" ]]; then
-    cp -f "$UPSTREAM_ROOT/ostis-ui-editor/docs/abstract_ui_model.scs" \
+elif [[ -f "$UPSTREAM_ROOT/ostis-ui-editor-upstream/docs/abstract_ui_model.scs" ]]; then
+    cp -f "$UPSTREAM_ROOT/ostis-ui-editor-upstream/docs/abstract_ui_model.scs" \
         "$EDITOR_MODEL_DIR/abstract_ui_model.scs"
 else
     echo "Required UI model sources are missing under integration/kb/overlay/ui_editor_model" >&2
@@ -177,11 +174,6 @@ if [[ -f "$REPO_ROOT/integration/kb/examples/editor_login_interface.scs" ]]; the
         "$DEMO_SOURCES/examples/editor_login_interface.scs"
 fi
 
-EDITOR_PATH="$UPSTREAM_ROOT/ostis-ui-editor"
-bash "$REPO_ROOT/scripts/apply_editor_overlay.sh" "$EDITOR_PATH"
-
-cp -f "$REPO_ROOT/docker/Dockerfile.editor" \
-    "$EDITOR_PATH/Dockerfile.ui-adaptation"
 cp -f "$REPO_ROOT/docker/Dockerfile.knowledge-base" \
     "$APP_PATH/Dockerfile.ui-adaptation"
 
