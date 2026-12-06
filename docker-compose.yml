@@ -17,7 +17,7 @@ services:
     environment:
       KB_PATH: /knowledge-base/knowledge-base/demo_sources
       BINARY_PATH: /example-app/install/sc-machine/bin
-      CONFIG_PATH: /knowledge-base/ostis-example-app.ini
+      CONFIG_PATH: /knowledge-base/ostis-example-app.ui-adaptation.ini
       SC_SERVER_HOST: 0.0.0.0
       LD_LIBRARY_PATH: "/example-app/install/sc-machine/lib:/example-app/install/sc-machine/lib/extensions:/example-app/install/scl-machine/lib:/example-app/install/scl-machine/lib/extensions"
       EXTENSIONS_PATH: "/example-app/build/Release/extensions;/example-app/install/sc-machine/lib/extensions;/example-app/install/scl-machine/lib/extensions;/example-app/install/non-atomic-action-interpreter-module/lib/extensions;install/fixed-search-strategy-template-processing-module/lib/extensions"

@@ -82,6 +82,10 @@ foreach ($repo in $repositories) {
 
 # The IMS submodule contains paths longer than the default Windows Git limit.
 $appPath = Join-Path $upstreamRoot 'ostis-example-app'
+$scConfig = Get-Content -LiteralPath (Join-Path $appPath 'ostis-example-app.ini')
+$scConfig -replace '^\s*dump_memory\s*=.*', 'dump_memory = true' `
+    -replace '^\s*dump_memory_period\s*=.*', 'dump_memory_period = 10' |
+    Set-Content -LiteralPath (Join-Path $appPath 'ostis-example-app.ui-adaptation.ini') -Encoding ascii
 & git -c core.longpaths=true -C $appPath submodule update --init --recursive
 if ($LASTEXITCODE -ne 0) { throw 'ostis-example-app submodule checkout failed' }
 

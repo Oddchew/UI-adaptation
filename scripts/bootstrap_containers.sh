@@ -50,6 +50,10 @@ for entry in "${repositories[@]}"; do
 done
 
 APP_PATH="$UPSTREAM_ROOT/ostis-example-app"
+sed -E \
+    -e 's/^[[:space:]]*dump_memory[[:space:]]*=.*/dump_memory = true/' \
+    -e 's/^[[:space:]]*dump_memory_period[[:space:]]*=.*/dump_memory_period = 10/' \
+    "$APP_PATH/ostis-example-app.ini" > "$APP_PATH/ostis-example-app.ui-adaptation.ini"
 git -C "$APP_PATH" submodule update --init --recursive
 
 # SC-Web's language endpoint must return numeric SC addresses. The pinned
