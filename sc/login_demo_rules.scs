@@ -87,7 +87,7 @@ rule_R_login_demo_reset_hint_action => nrel_action_new_value: [0.25];;
 rule_R_login_demo_complete_steps <- concept_adaptation_rule;;
 rule_R_login_demo_complete_steps => nrel_rule_id: [R_login_demo_complete_steps];;
 rule_R_login_demo_complete_steps => nrel_rule_description: [Подсветить статус после запроса и подтверждения кода];;
-rule_R_login_demo_complete_steps => nrel_rule_priority: [1];;
+rule_R_login_demo_complete_steps => nrel_rule_priority: [0];;
 rule_R_login_demo_complete_steps => nrel_rule_enabled: [true];;
 rule_R_login_demo_complete_steps => nrel_rule_repeatable: [true];;
 rule_R_login_demo_complete_steps => nrel_rule_has_trigger: rule_R_login_demo_complete_steps_trigger;;
