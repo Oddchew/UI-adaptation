@@ -92,6 +92,11 @@ services:
             "interface_id": "ex_login",
             "element_id": "ex_login_demo_confirm"
           },
+          "demo_text_apply": {
+            "interface_id": "ex_login",
+            "element_id": "ex_login_demo_text_apply",
+            "text_commands": ["крупно", "обычно", "рамка", "без рамки", "скрыть", "показать"]
+          },
           "demo_code_reset": {
             "interface_id": "ex_login",
             "element_id": "ex_login_demo_sequence_reset"

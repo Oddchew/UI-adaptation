@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 async def watch_native_actions(routes, enqueue, poll_interval=0.2):
     """Observe explicitly mapped action IDs because native actions carry no source UI."""
-    from sc_client.client import resolve_keynodes, search_by_template
+    from sc_client.client import get_link_content, resolve_keynodes, search_by_template
     from sc_client.constants import sc_type
     from sc_client.models import ScIdtfResolveParams, ScTemplate
 
@@ -34,6 +34,21 @@ async def watch_native_actions(routes, enqueue, poll_interval=0.2):
             for row in search_by_template(template):
                 result[row.get('_action').value] = action_id
         return result
+
+    def text_argument(address):
+        from sc_client.models import ScAddr
+        role = resolve_keynodes(ScIdtfResolveParams(idtf='rrel_1', type=None))[0]
+        if not role.is_valid():
+            return None
+        template = ScTemplate()
+        template.quintuple(ScAddr(address), sc_type.VAR_PERM_POS_ARC,
+                           sc_type.VAR_NODE_LINK >> '_input', sc_type.VAR_PERM_POS_ARC, role)
+        rows = search_by_template(template)
+        if len(rows) == 1:
+            contents = get_link_content(rows[0].get('_input'))
+            if contents and isinstance(contents[0].data, str):
+                return contents[0].data.strip().casefold()
+        return None
 
     # Native actions provide no browser session. Keep an ordered SC event chain
     # per demo interface for the lifetime of this observer.
@@ -55,6 +70,12 @@ async def watch_native_actions(routes, enqueue, poll_interval=0.2):
                     configured = routes[action_id]
                     route = (configured if isinstance(configured, dict) else
                              dict(zip(('interface_id', 'element_id'), configured)))
+                    command = None
+                    if commands := route.get('text_commands'):
+                        command = await asyncio.to_thread(text_argument, address)
+                        if command not in commands:
+                            seen.add(address)
+                            continue
                     interface_id = route['interface_id']
                     if interface_id not in sessions:
                         sessions[interface_id] = new_session(interface_id)
@@ -74,6 +95,8 @@ async def watch_native_actions(routes, enqueue, poll_interval=0.2):
                         element_type='button',
                         region='generated_html',
                         action_id=action_id,
+                        property='text_command' if command else None,
+                        new_value=command,
                     ))
                     sessions[interface_id] = (
                         new_session(interface_id) if route.get('reset_session')

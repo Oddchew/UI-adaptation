@@ -1739,7 +1739,7 @@ ex_login_demo_panel_width <- concept_ui_width;
 -> ex_login_demo_panel;;
 
 ex_login_demo_panel_height <- concept_ui_height;
-=> nrel_ui_value: [500];
+=> nrel_ui_value: [675];
 -> ex_login_demo_panel;;
 
 ex_login_demo_panel_order <- concept_ui_order;
@@ -2935,3 +2935,91 @@ ex_login_demo_sequence_reset_action_id <- concept_ui_action_id;
 ex_login => nrel_ui_has_component: ex_login_demo_sequence_reset;;
 
 ex_login_demo_panel => nrel_ui_contains: ex_login_demo_sequence_reset;;
+
+// Text commands demo.
+
+ex_login_demo_text_instructions <- concept_ui_text;;
+ex_login_demo_text_instructions => nrel_ui_id: [ex_login_demo_text_instructions];;
+ex_login_demo_text_instructions_name <- concept_ui_name; => nrel_ui_value: [text_instructions]; -> ex_login_demo_text_instructions;;
+ex_login_demo_text_instructions_x <- concept_ui_x; => nrel_ui_value: [545]; -> ex_login_demo_text_instructions;;
+ex_login_demo_text_instructions_y <- concept_ui_y; => nrel_ui_value: [492]; -> ex_login_demo_text_instructions;;
+ex_login_demo_text_instructions_width <- concept_ui_width; => nrel_ui_value: [410]; -> ex_login_demo_text_instructions;;
+ex_login_demo_text_instructions_height <- concept_ui_height; => nrel_ui_value: [58]; -> ex_login_demo_text_instructions;;
+ex_login_demo_text_instructions_visible <- concept_ui_visible; => nrel_ui_value: [true]; -> ex_login_demo_text_instructions;;
+ex_login_demo_text_instructions_enabled <- concept_ui_enabled; => nrel_ui_value: [true]; -> ex_login_demo_text_instructions;;
+ex_login_demo_text_instructions_opacity <- concept_ui_opacity; => nrel_ui_value: [1]; -> ex_login_demo_text_instructions;;
+ex_login_demo_text_instructions_text_value <- concept_ui_text_value; => nrel_ui_value: [Введите команду и нажмите Применить: крупно / обычно, рамка / без рамки, скрыть / показать]; -> ex_login_demo_text_instructions;;
+ex_login_demo_text_instructions_background_color <- concept_ui_background_color; => nrel_ui_value: [transparent]; -> ex_login_demo_text_instructions;;
+ex_login_demo_text_instructions_color <- concept_ui_color; => nrel_ui_value: [#162338]; -> ex_login_demo_text_instructions;;
+ex_login_demo_text_instructions_font_size <- concept_ui_font_size; => nrel_ui_value: [14]; -> ex_login_demo_text_instructions;;
+ex_login_demo_text_instructions_text_align <- concept_ui_text_align; => nrel_ui_value: [left]; -> ex_login_demo_text_instructions;;
+ex_login_demo_text_instructions_order <- concept_ui_order; => nrel_ui_value: [40]; -> ex_login_demo_text_instructions;;
+ex_login => nrel_ui_has_component: ex_login_demo_text_instructions;;
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_text_instructions;;
+
+ex_login_demo_text_input <- concept_ui_text_field;;
+ex_login_demo_text_input => nrel_ui_id: [ex_login_demo_text_input];;
+ex_login_demo_text_input_name <- concept_ui_name; => nrel_ui_value: [text_input]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_x <- concept_ui_x; => nrel_ui_value: [545]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_y <- concept_ui_y; => nrel_ui_value: [554]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_width <- concept_ui_width; => nrel_ui_value: [255]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_height <- concept_ui_height; => nrel_ui_value: [37]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_visible <- concept_ui_visible; => nrel_ui_value: [true]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_enabled <- concept_ui_enabled; => nrel_ui_value: [true]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_opacity <- concept_ui_opacity; => nrel_ui_value: [1]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_text_value <- concept_ui_text_value; => nrel_ui_value: []; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_background_color <- concept_ui_background_color; => nrel_ui_value: [#ffffff]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_color <- concept_ui_color; => nrel_ui_value: [#162338]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_font_size <- concept_ui_font_size; => nrel_ui_value: [14]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_text_align <- concept_ui_text_align; => nrel_ui_value: [left]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_order <- concept_ui_order; => nrel_ui_value: [40]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_border_width <- concept_ui_border_width; => nrel_ui_value: [1]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_border_style <- concept_ui_border_style; => nrel_ui_value: [solid]; -> ex_login_demo_text_input;;
+ex_login_demo_text_input_border_color <- concept_ui_border_color; => nrel_ui_value: [#64748b]; -> ex_login_demo_text_input;;
+ex_login => nrel_ui_has_component: ex_login_demo_text_input;;
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_text_input;;
+
+ex_login_demo_text_apply <- concept_ui_button;;
+ex_login_demo_text_apply => nrel_ui_id: [ex_login_demo_text_apply];;
+ex_login_demo_text_apply_name <- concept_ui_name; => nrel_ui_value: [text_apply]; -> ex_login_demo_text_apply;;
+ex_login_demo_text_apply_x <- concept_ui_x; => nrel_ui_value: [812]; -> ex_login_demo_text_apply;;
+ex_login_demo_text_apply_y <- concept_ui_y; => nrel_ui_value: [554]; -> ex_login_demo_text_apply;;
+ex_login_demo_text_apply_width <- concept_ui_width; => nrel_ui_value: [144]; -> ex_login_demo_text_apply;;
+ex_login_demo_text_apply_height <- concept_ui_height; => nrel_ui_value: [37]; -> ex_login_demo_text_apply;;
+ex_login_demo_text_apply_visible <- concept_ui_visible; => nrel_ui_value: [true]; -> ex_login_demo_text_apply;;
+ex_login_demo_text_apply_enabled <- concept_ui_enabled; => nrel_ui_value: [true]; -> ex_login_demo_text_apply;;
+ex_login_demo_text_apply_opacity <- concept_ui_opacity; => nrel_ui_value: [1]; -> ex_login_demo_text_apply;;
+ex_login_demo_text_apply_text_value <- concept_ui_text_value; => nrel_ui_value: [Применить]; -> ex_login_demo_text_apply;;
+ex_login_demo_text_apply_background_color <- concept_ui_background_color; => nrel_ui_value: [#d7e4f2]; -> ex_login_demo_text_apply;;
+ex_login_demo_text_apply_color <- concept_ui_color; => nrel_ui_value: [#162338]; -> ex_login_demo_text_apply;;
+ex_login_demo_text_apply_font_size <- concept_ui_font_size; => nrel_ui_value: [14]; -> ex_login_demo_text_apply;;
+ex_login_demo_text_apply_text_align <- concept_ui_text_align; => nrel_ui_value: [center]; -> ex_login_demo_text_apply;;
+ex_login_demo_text_apply_order <- concept_ui_order; => nrel_ui_value: [40]; -> ex_login_demo_text_apply;;
+ex_login_demo_text_apply_action_id <- concept_ui_action_id; => nrel_ui_value: [demo_text_apply]; -> ex_login_demo_text_apply;;
+ex_login => nrel_ui_has_component: ex_login_demo_text_apply;;
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_text_apply;;
+
+ex_login_demo_text_sample <- concept_ui_text;;
+ex_login_demo_text_sample => nrel_ui_id: [ex_login_demo_text_sample];;
+ex_login_demo_text_sample_name <- concept_ui_name; => nrel_ui_value: [text_sample]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_x <- concept_ui_x; => nrel_ui_value: [545]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_y <- concept_ui_y; => nrel_ui_value: [608]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_width <- concept_ui_width; => nrel_ui_value: [410]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_height <- concept_ui_height; => nrel_ui_value: [65]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_visible <- concept_ui_visible; => nrel_ui_value: [true]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_enabled <- concept_ui_enabled; => nrel_ui_value: [true]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_opacity <- concept_ui_opacity; => nrel_ui_value: [1]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_text_value <- concept_ui_text_value; => nrel_ui_value: [Образец оформления]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_background_color <- concept_ui_background_color; => nrel_ui_value: [#ffffff]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_color <- concept_ui_color; => nrel_ui_value: [#162338]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_font_size <- concept_ui_font_size; => nrel_ui_value: [14]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_text_align <- concept_ui_text_align; => nrel_ui_value: [center]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_order <- concept_ui_order; => nrel_ui_value: [40]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_border_color <- concept_ui_border_color; => nrel_ui_value: [#496689]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_border_style <- concept_ui_border_style; => nrel_ui_value: [solid]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_border_width <- concept_ui_border_width; => nrel_ui_value: [1]; -> ex_login_demo_text_sample;;
+ex_login_demo_text_sample_corner_radius <- concept_ui_corner_radius; => nrel_ui_value: [10]; -> ex_login_demo_text_sample;;
+ex_login => nrel_ui_has_component: ex_login_demo_text_sample;;
+ex_login_demo_panel => nrel_ui_contains: ex_login_demo_text_sample;;
+
+ex_login_demo_text_apply => nrel_ui_input_target: ex_login_demo_text_input;;
